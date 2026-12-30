@@ -1,0 +1,168 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import type { SlideLayout, BackgroundTheme, PublicBlock, LinkedBlock } from '../../types/contracts';
+import { slideBgArt } from '../../assets/art/manifest';
+import { RubyPassageText } from '../../components/RubyPassageText';
+export const layouts: Record<SlideLayout, string> = {
+  cover: '卷首封面',
+  original: '原文共读',
+  plain: '白话讲解',
+  quote: '一句金句',
+  story: '故事案例',
+  compare: '对照思考',
+  question: '讨论提问',
+  summary: '收卷总结',
+};
+export const themes: Record<BackgroundTheme, string> = {
+  paper_plain: '月白宣纸',
+  distant_hills: '远岫留白',
+  pine_branch: '松枝入画',
+  ink_fish: '水纹双鱼',
+};
+export function halves(text: string) {
+  const split = text.includes('---') ? '---' : '\n';
+  const [first, ...rest] = text.split(split);
+  return [first.trim(), rest.join(split).trim()];
+}
+type Slide = PublicBlock | LinkedBlock;
+type Field = 'title' | 'subtitle' | 'content';
+const names = { title: '标题', subtitle: '副标题', content: '正文' };
+function Text({
+  block,
+  field,
+  change,
+  ruby,
+}: {
+  block: Slide;
+  field: Field;
+  change?: (s: string) => void;
+  ruby: boolean;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [editing, set] = useState(false);
+  const value = block[field] || '';
+  const special =
+    field === 'content' &&
+    (block.layout === 'compare' || (block.layout === 'original' && ruby && !!block.ruby_items?.length));
+  const rich = special && !editing && !!value;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if ((el.innerText ?? el.textContent) !== value) el.textContent = value;
+    if (editing && el !== document.activeElement) el.focus();
+  }, [value, rich, editing]);
+  if (!value && !change) return null;
+  if (rich)
+    return (
+      <div
+        key="reading"
+        className="slide-content"
+        role={change ? 'textbox' : undefined}
+        aria-label={change ? names[field] : undefined}
+        tabIndex={change ? 0 : undefined}
+        onFocus={() => {
+          if (change) set(true);
+        }}
+        onClick={() => {
+          if (change) set(true);
+        }}
+      >
+        {block.layout === 'compare' ? (
+          <div className="twins">
+            {halves(value).map((s, i) => (
+              <div key={i}>{s}</div>
+            ))}
+          </div>
+        ) : (
+          <RubyPassageText
+            passive
+            traditional={false}
+            showRuby
+            passage={{ original: value, ruby_items: block.ruby_items ?? [] }}
+          />
+        )}
+      </div>
+    );
+  return (
+    <div
+      key="text"
+      ref={ref}
+      className={'slide-' + field}
+      role={change ? 'textbox' : undefined}
+      aria-label={change ? names[field] : undefined}
+      contentEditable={change ? 'plaintext-only' : false}
+      suppressContentEditableWarning
+      onFocus={() => {
+        if (change) set(true);
+      }}
+      onBlur={() => set(false)}
+      onInput={(e) => change?.(e.currentTarget.innerText ?? e.currentTarget.textContent ?? '')}
+    />
+  );
+}
+export function SlideRenderer({
+  block,
+  editable = false,
+  onChange,
+  scale = 1,
+  showRuby = true,
+}: {
+  block: Slide;
+  editable?: boolean;
+  scale?: number;
+  showRuby?: boolean;
+  onChange?: (patch: Partial<Pick<Slide, Field>>) => void;
+}) {
+  const body = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = body.current!;
+    const fit = () => {
+      if (!el.clientHeight) return;
+      let size = scale;
+      el.style.fontSize = size + 'cqw';
+      const overflow = () => {
+        const bottom = el.getBoundingClientRect().bottom;
+        return Array.from(el.children).some(
+          (field) =>
+            getComputedStyle(field).position !== 'absolute' &&
+            field.getBoundingClientRect().bottom > bottom + 1,
+        );
+      };
+      while (overflow() && size > 0.12) {
+        size *= 0.93;
+        el.style.fontSize = size + 'cqw';
+      }
+    };
+    fit();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    for (const field of el.children) observer.observe(field);
+    document.fonts?.addEventListener('loadingdone', fit);
+    return () => {
+      observer.disconnect();
+      document.fonts?.removeEventListener('loadingdone', fit);
+    };
+  }, [block, scale, showRuby, editable]);
+  return (
+    <div
+      className={'slide ' + block.layout}
+      style={{ backgroundImage: 'url(' + slideBgArt(block.bg_theme) + ')' }}
+    >
+      <div className="imprint">
+        <i>濠</i> 庄 子 共 读
+      </div>
+      <div ref={body} className="slide-body" style={{ fontSize: scale + 'cqw' }}>
+        {(['title', 'subtitle', 'content'] as const).map((field) => (
+          <Text
+            key={block.id + field}
+            field={field}
+            block={block}
+            ruby={showRuby}
+            change={editable && onChange ? (v) => onChange({ [field]: v }) : undefined}
+          />
+        ))}
+      </div>
+      <div className="slide-foot">濠 上　 ·　 {layouts[block.layout]}</div>
+    </div>
+  );
+}

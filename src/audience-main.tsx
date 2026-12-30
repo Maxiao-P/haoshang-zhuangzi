@@ -1,0 +1,11 @@
+import '@fontsource/noto-serif-sc/400.css';
+import '@fontsource/noto-serif-sc/600.css';
+import '@fontsource/noto-sans-sc/400.css';
+import '@fontsource/noto-sans-sc/500.css';
+import '@fontsource/noto-sans-sc/600.css';
+import './styles/tokens.css';
+import './styles/global.css';
+import './styles/study.css';
+import { createRoot } from 'react-dom/client';
+import { AudienceWindow } from './features/lecture/AudienceWindow';
+createRoot(document.getElementById('root')!).render(<AudienceWindow />);

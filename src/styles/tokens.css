@@ -1,0 +1,190 @@
+/* 「秋水无痕」当代东方书房设计系统 Token */
+
+:root,
+[data-theme='moon_white'] {
+  --bg-app: #eeeae0;
+  --window-light: #fffef6c7;
+  --hills-opacity: 0.12;
+  --bg-paper: #fcfaf4;
+  --bg-elevated: #ffffff;
+  --bg-subtle: #edf1ec;
+  --bg-hover: #e5ece7;
+
+  --text-primary: #272a26;
+  --text-secondary: #56645f;
+  --text-muted: #626d65;
+  --text-on-accent: #fbfaf6;
+
+  --accent: #315f53;
+  --accent-hover: #29554c;
+  --accent-soft: #e1ede6;
+  --accent-border: #bdd4c7;
+
+  --ochre: #96623e;
+  --ochre-soft: #f5ece4;
+  --ochre-border: #ddc3ae;
+
+  --border-subtle: #dde3dd;
+  --border-strong: #c8d2cb;
+
+  --mark-favorite-bg: #e1ede6;
+  --mark-unclear-line: #b4784f;
+  --mark-share-border: #35695f;
+
+  --shadow-soft: 0 6px 24px #4133210c, 0 1px 3px #4133210b;
+  --shadow-popover: 0 10px 30px rgba(37, 47, 44, 0.11);
+}
+
+[data-theme='warm_paper'] {
+  --bg-app: #e8deca;
+  --bg-paper: #f8f4ea;
+  --bg-elevated: #fdfaf3;
+  --bg-subtle: #eae2d3;
+  --bg-hover: #e2d8c6;
+
+  --text-primary: #2b2520;
+  --text-secondary: #685d51;
+  --text-muted: #705f4e;
+  --text-on-accent: #faf6ee;
+
+  --accent: #3d685c;
+  --accent-hover: #2f544a;
+  --accent-soft: #e4ebdf;
+  --accent-border: #bfd0bc;
+
+  --ochre: #9a5d36;
+  --ochre-soft: #f3e6d8;
+  --ochre-border: #d9be9f;
+
+  --border-subtle: #dfd6c7;
+  --border-strong: #cdc1ae;
+
+  --mark-favorite-bg: #e4ebdf;
+  --mark-unclear-line: #a86a40;
+  --mark-share-border: #3d685c;
+
+  --shadow-soft: 0 2px 10px rgba(43, 37, 32, 0.05);
+  --shadow-popover: 0 10px 30px rgba(43, 37, 32, 0.12);
+}
+
+[data-theme='night_ink'] {
+  --bg-app: #181e1c;
+  --window-light: #a9c9b411;
+  --hills-opacity: 0.06;
+  --bg-paper: #212926;
+  --bg-elevated: #28322e;
+  --bg-subtle: #2b3531;
+  --bg-hover: #33403b;
+
+  --text-primary: #e3e1d9;
+  --text-secondary: #a4b0ab;
+  --text-muted: #b1bfb9;
+  --text-on-accent: #131917;
+
+  --accent: #91cbb8;
+  --accent-hover: #82bcb0;
+  --accent-soft: #283c36;
+  --accent-border: #3e5e55;
+
+  --ochre: #cf946d;
+  --ochre-soft: #3a2d24;
+  --ochre-border: #6b4e3c;
+
+  --border-subtle: #313d38;
+  --border-strong: #43524c;
+
+  --mark-favorite-bg: #2a4039;
+  --mark-unclear-line: #cf946d;
+  --mark-share-border: #6ba89b;
+
+  --shadow-soft: 0 2px 12px rgba(0, 0, 0, 0.28);
+  --shadow-popover: 0 12px 34px rgba(0, 0, 0, 0.45);
+}
+
+:root {
+  --font-serif: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
+  --font-sans:
+    'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei',
+    sans-serif;
+
+  --reading-font: var(--font-serif);
+  --ui-font: var(--font-sans);
+
+  /* 默认字号：标准档（适老化起步值） */
+  --text-chapter-title: 34px;
+  --text-original: 25px;
+  --text-plain: 20px;
+  --text-ui: 17px;
+  --text-small: 15px;
+  --text-ruby: 12px;
+
+  --lh-original: 2.05;
+  --lh-plain: 1.82;
+
+  --radius-sm: 6px;
+  --radius-md: 5px;
+  --radius-lg: 7px;
+  --transition-fast: 180ms ease;
+  --transition-soft: 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-font-size='small'] {
+  --text-chapter-title: 30px;
+  --text-original: 21px;
+  --text-plain: 18px;
+  --text-ui: 16px;
+  --text-small: 14px;
+  --text-ruby: 11px;
+}
+
+[data-font-size='standard'] {
+  --text-chapter-title: 34px;
+  --text-original: 25px;
+  --text-plain: 20px;
+  --text-ui: 17px;
+  --text-small: 15px;
+  --text-ruby: 12px;
+}
+
+[data-font-size='large'] {
+  --text-chapter-title: 38px;
+  --text-original: 29px;
+  --text-plain: 23px;
+  --text-ui: 19px;
+  --text-small: 16px;
+  --text-ruby: 13px;
+}
+
+[data-font-size='xlarge'] {
+  --text-chapter-title: 42px;
+  --text-original: 33px;
+  --text-plain: 26px;
+  --text-ui: 21px;
+  --text-small: 17px;
+  --text-ruby: 14px;
+}
+
+[data-font-family='serif'] {
+  --reading-font: var(--font-serif);
+}
+
+[data-font-family='sans'] {
+  --reading-font: var(--font-sans);
+}
+
+[data-line-height='standard'] {
+  --lh-original: 2;
+  --lh-plain: 1.8;
+}
+
+[data-line-height='relaxed'] {
+  --lh-original: 2.35;
+  --lh-plain: 2.1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --transition-fast: 0ms;
+    --transition-soft: 0ms;
+  }
+}

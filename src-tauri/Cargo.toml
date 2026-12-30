@@ -1,0 +1,33 @@
+[package]
+name = "haoshang-zhuangzi"
+version = "0.2.0"
+description = "濠上 — 庄子研读与公益分享手记"
+authors = ["Haoshang Studio"]
+edition = "2021"
+
+[lib]
+name = "haoshang_zhuangzi_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+loopback-test = []
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled", "backup"] }
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+reqwest = { version = "0.12", features = ["json"] }
+tempfile = "3"
+sha2 = "0.11"
+base64 = "0.22"
+aho-corasick = "1"
+quick-xml = "0.42"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"

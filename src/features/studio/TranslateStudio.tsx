@@ -1,0 +1,350 @@
+import { useState, useRef, useEffect } from 'react';
+import { ArrowLeft, Plus, BookOpen, History, Save, RotateCcw } from 'lucide-react';
+import { B, useNav, useLoad, basket, fail, noteTypes, toast, useBeforeLeave } from '../../lib/ui';
+import { callCommand } from '../../lib/tauriApi';
+import { useDraftSave } from '../../lib/useDraftSave';
+import { RubyPassageText } from '../../components/RubyPassageText';
+import { NoteForm } from '../../components/QuickNoteModal';
+import { References } from './References';
+import { Assistant } from './Assistant';
+import { useSettingsStore } from '../../stores/useSettingsStore';
+import type { Studio } from '../../types/contracts';
+export function TranslateStudio({
+  passageId,
+  quote,
+  focus,
+}: {
+  focus?: boolean;
+  passageId: string;
+  quote?: string;
+}) {
+  const { data, pending } = useLoad(() => callCommand('get_passage_studio', { passageId }), [passageId]);
+  const chapters = useLoad(() => callCommand('list_chapters'));
+  return data && data.passage.id === passageId ? (
+    <Desk
+      key={passageId}
+      focus={focus}
+      data={data}
+      name={chapters.data?.find((c) => c.id === data.passage.chapter_id)?.title}
+      quote={quote}
+    />
+  ) : (
+    pending
+  );
+}
+const origins: Record<string, string> = {
+  manual: '自己写的',
+  autosave: '自动保存',
+  ai_polish: '采用 AI 建议',
+  restore: '恢复旧版',
+};
+function Desk({
+  data,
+  name,
+  quote,
+  focus,
+}: {
+  focus?: boolean;
+  data: Studio;
+  name?: string;
+  quote?: string;
+}) {
+  const { passage: p, interpretation: i } = data,
+    passageId = p.id;
+  const { go, revision } = useNav();
+  const [mode, choose] = useState(focus ? 2 : innerWidth >= 1280 ? 3 : 1),
+    [entries, setEntries] = useState(data.reference_entries),
+    [books, setBooks] = useState(data.reference_sources);
+  const [value, set] = useState(i?.content ?? ''),
+    [final, finish] = useState(i?.is_finalized ?? false),
+    [remark, note] = useState(''),
+    [versions, history] = useState(data.versions);
+  useEffect(() => {
+    useSettingsStore.setState((s) => ({
+      settings: { ...s.settings, last_passage_id: p.id, last_chapter_id: p.chapter_id },
+    }));
+  }, [p.id, p.chapter_id]);
+  const writer = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (mode === 2) writer.current?.focus();
+  }, [mode]);
+  const existing = data.notes.find((n) => n.tags.includes('化译要点'));
+  const [memo, setMemo] = useState(existing?.content ?? '');
+  const pointId = useRef(existing?.id);
+  const pointsDraft = useDraftSave();
+  function remember(content: string) {
+    setMemo(content);
+    pointsDraft.schedule(async () => {
+      if (!content.trim()) {
+        if (pointId.current) await callCommand('delete_note', { id: pointId.current });
+        pointId.current = undefined;
+        return;
+      }
+      const saved = await callCommand('upsert_note', {
+        input: {
+          id: pointId.current,
+          passage_id: p.id,
+          note_type: 'insight',
+          title: '我记下的要点',
+          tags: ['化译要点'],
+          content,
+          in_weekly_basket: existing?.in_weekly_basket ?? false,
+        },
+      });
+      pointId.current = saved.id;
+    });
+  }
+  const notes = useLoad(
+    () => callCommand('list_notes', { filter: { passage_id: passageId } }),
+    [revision],
+  );
+  const { status, schedule, flush, settled } = useDraftSave();
+  const [dirty, mark] = useState(new Set<string>());
+  async function savePoints() {
+    if (!(await pointsDraft.settled())) return false;
+    const save = entries.filter((r) => dirty.has(r.id));
+    if (!save.length) return true;
+    try {
+      await Promise.all(
+        save.map((r) =>
+          callCommand('update_reference_key_points', { entryId: r.id, keyPoints: r.key_points }),
+        ),
+      );
+      mark(new Set());
+      return true;
+    } catch (e) {
+      fail(e);
+      return false;
+    }
+  }
+  useBeforeLeave(async () => (await settled()) && (await savePoints()));
+  async function switchMode(next: number) {
+    if (next !== mode && (await savePoints())) choose(next);
+  }
+  function change(
+    content: string,
+    done: boolean,
+    originType = 'autosave',
+    changeNote = '',
+    before?: string,
+  ) {
+    set(content);
+    finish(done);
+    schedule(async () => {
+      if (before?.trim())
+        await callCommand('save_interpretation', {
+          passageId,
+          content: before,
+          isFinalized: final,
+          originType: 'manual',
+          changeNote: originType === 'restore' ? '恢复旧版前' : '采用建议前',
+        });
+      await callCommand('save_interpretation', {
+        passageId,
+        content,
+        isFinalized: done,
+        originType,
+        changeNote,
+      });
+      if (originType === 'manual') {
+        note('');
+        toast('白话已保存，相同正文会合并为一版');
+      }
+      history((await callCommand('get_passage_studio', { passageId })).versions);
+    }, originType !== 'autosave');
+  }
+  return (
+    <div className="translation stack">
+      <div className="row between desk-tools">
+        <div className="row">
+          <B icon={ArrowLeft} onClick={() => go({ page: 'reader', id: p.id, chapter: p.chapter_id })}>
+            返回研读
+          </B>
+
+          <span className="ochre">
+            {name} · {p.section_title || '第 ' + p.order_index + ' 节'}
+          </span>
+        </div>
+        <div className="steps row">
+          {['① 读原文', '② 看懂意思', '③ 用自己的话说'].map((v, k) => (
+            <B key={k} aria-pressed={(mode === 3 ? 1 : mode) === k} onClick={() => switchMode(k)}>
+              {v}
+            </B>
+          ))}
+        </div>
+        <div className="row actions">
+          {['双栏专注', '宽屏三栏'].map((v, i) => (
+            <B
+              key={i}
+              kind={(mode === 3) === !!i ? 'soft' : 'ghost'}
+              onClick={() => switchMode(i ? 3 : 1)}
+            >
+              {v}
+            </B>
+          ))}
+        </div>
+        <div className="row">
+          <B
+            className="save"
+            onClick={() => {
+              void flush();
+              void pointsDraft.flush();
+            }}
+          >
+            {pointsDraft.status !== '已自动保存 ✓' ? pointsDraft.status : status}
+          </B>
+          <B
+            icon={Plus}
+            kind="secondary"
+            onClick={() =>
+              basket(p.id, value.trim() || p.original, value.trim() ? 'insight' : 'quote').catch(fail)
+            }
+          >
+            放入备课篮
+          </B>
+        </div>
+      </div>
+      <div className={'desk mode' + mode}>
+        <section className="paper-surface pad stack">
+          <h2>庄子原文</h2>
+          <RubyPassageText passage={p} />
+          {quote && <div className="wash">刚才选读　{quote}</div>}
+          {mode === 2 ? (
+            <>
+              <h3>我记下的要点</h3>
+              <p className="prose">{memo}</p>
+              {entries
+                .filter((r) => r.key_points)
+                .map((r) => (
+                  <p className="prose" key={r.id}>
+                    {r.key_points}
+                  </p>
+                ))}
+              <B icon={BookOpen} kind="secondary" onClick={() => switchMode(1)}>
+                重新翻开参考书
+              </B>
+            </>
+          ) : (
+            <>
+              {!!p.ruby_items.length && <h3>本段字词简释</h3>}
+              {p.ruby_items.map((r) => (
+                <div key={r.term}>
+                  <strong>
+                    {r.term}　{r.pinyin}
+                  </strong>
+                  　{r.gloss}
+                </div>
+              ))}
+            </>
+          )}
+        </section>
+        {(mode === 1 || mode === 3) && (
+          <References
+            data={data}
+            memo={memo}
+            remember={remember}
+            entries={entries}
+            sources={books}
+            passageId={p.id}
+            close={() => switchMode(2)}
+            add={(r, s) => {
+              setEntries((a) => [...a, r]);
+              if (!books.some((b) => b.id === s.id)) setBooks([...books, s]);
+            }}
+            points={(id, key_points) => {
+              mark(new Set(dirty).add(id));
+              setEntries((a) => a.map((r) => (r.id === id ? { ...r, key_points } : r)));
+            }}
+          />
+        )}
+        {mode >= 2 && (
+          <section className="paper-surface pad stack">
+            <h2>我的白话与体会</h2>
+
+            <label>
+              如果现在有位朋友坐在你面前，你会怎么告诉她这段话的意思？
+              <textarea
+                className="textarea writing"
+                rows={7}
+                ref={writer}
+                placeholder="从第一句话写起…"
+                aria-label="我的白话"
+                value={value}
+                onChange={(e) => change(e.target.value, final)}
+              />
+            </label>
+            <div className="row">
+              <input
+                className="input flex"
+                value={remark}
+                onChange={(e) => note(e.target.value)}
+                placeholder="简短备注（可选）"
+              />
+              <B
+                kind="soft"
+                icon={Save}
+                disabled={!value.trim()}
+                onClick={() => change(value, final, 'manual', remark)}
+              >
+                保存为一版
+              </B>
+            </div>
+            <label>
+              <input
+                type="checkbox"
+                checked={final}
+                disabled={!value.trim() && !final}
+                onChange={(e) => change(value, e.target.checked, 'manual', remark)}
+              />
+              标记已定稿
+            </label>
+
+            <details>
+              <summary>
+                <History size={18} /> 以前的我怎么理解
+              </summary>
+              {!versions.length && <p>写下白话后，这里会留下每一版。</p>}
+              {versions.map((v) => (
+                <article key={v.id} className="wash">
+                  <strong>
+                    {new Date(v.created_at).toLocaleString()} · {origins[v.origin_type] ?? v.origin_type}
+                  </strong>
+                  <p>{v.change_note}</p>
+                  <p className="prose">{v.content}</p>
+                  <B
+                    icon={RotateCcw}
+                    onClick={() =>
+                      change(v.content, v.is_finalized, 'restore', '恢复于 ' + v.created_at, value)
+                    }
+                  >
+                    恢复旧版
+                  </B>
+                </article>
+              ))}
+            </details>
+            <hr />
+            <h2>我的体会与生活案例</h2>
+            <p>和今天的生活联系起来</p>
+            <NoteForm inline passage={p.id} saved={notes.reload} />
+            {(notes.data ?? data.notes)
+              .filter((n) => !n.tags.includes('化译要点'))
+              .map((n) => (
+                <div className="wash prose" key={n.id}>
+                  <strong>{noteTypes[n.note_type]}　</strong>
+                  {n.content}
+                </div>
+              ))}
+            <hr />
+            <Assistant
+              builtins={data.builtin_references}
+              original={p.original}
+              entries={entries}
+              value={value}
+              adopt={(v) => change(v, false, 'ai_polish', 'AI 口语建议', value)}
+            />
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}

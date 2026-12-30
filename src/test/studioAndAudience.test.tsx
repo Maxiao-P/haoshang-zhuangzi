@@ -1,0 +1,264 @@
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { RubyPassageText } from '../components/RubyPassageText';
+import { TranslateStudio } from '../features/studio/TranslateStudio';
+import { AudienceWindow } from '../features/lecture/AudienceWindow';
+import type { LivePresentationState, Studio, PublicBlock } from '../types/contracts';
+const { invoke, listen } = vi.hoisted(() => ({ invoke: vi.fn(), listen: vi.fn() }));
+vi.mock('@tauri-apps/api/core', () => ({ invoke }));
+vi.mock('@tauri-apps/api/event', () => ({ listen }));
+const ruby_items = [{ term: '鲲', pinyin: 'kūn', gloss: '传说中的大鱼' }];
+const studio: Studio = {
+  builtin_references: [],
+  passage: {
+    builtin_plain: '',
+    builtin_annotations: [],
+    id: 'p',
+    chapter_id: 'c',
+    section_title: '大鱼',
+    order_index: 1,
+    original: '𠮷鲲与鲲。',
+    content_traditional: '𠮷鯤與鯤。',
+    ruby_items,
+    annotations: [],
+    interpretation: null,
+    note_count: 0,
+    reference_count: 1,
+  },
+  interpretation: null,
+  reference_sources: [],
+  reference_entries: [
+    {
+      id: 'r',
+      source_id: 's',
+      passage_id: 'p',
+      book_title: '参考书',
+      author: '某',
+      source_type: 'book',
+      page_ref: '1',
+      content: '这是参考全文',
+      key_points: '大与小',
+    },
+  ],
+  notes: [],
+  versions: [],
+};
+beforeEach(() => {
+  vi.resetAllMocks();
+  invoke.mockImplementation(async (cmd: string) =>
+    cmd === 'get_passage_studio' ? studio : cmd === 'list_chapters' || cmd === 'list_notes' ? [] : null,
+  );
+});
+it('生僻字有注音，可点读释义，也可隐藏注音', () => {
+  const { container, rerender } = render(<RubyPassageText passage={studio.passage} showRuby />);
+  expect(container.querySelector('ruby rt')).toHaveTextContent('kūn');
+  fireEvent.click(container.querySelector('ruby')!);
+  expect(screen.getByRole('tooltip')).toHaveTextContent('传说中的大鱼');
+  rerender(<RubyPassageText passage={studio.passage} showRuby={false} />);
+  expect(container.querySelector('rt')).toBeNull();
+});
+it('繁体划选排除注音，保留重复词第二处的 UTF-16 位置', () => {
+  const onSelection = vi.fn();
+  const { container } = render(
+    <RubyPassageText traditional passage={studio.passage} onSelection={onSelection} />,
+  );
+  const range = document.createRange();
+  range.selectNodeContents(container.querySelectorAll('ruby')[1]);
+  window.getSelection()!.removeAllRanges();
+  window.getSelection()!.addRange(range);
+  fireEvent.mouseUp(container.querySelector('.zhuangzi-original')!);
+  expect(onSelection.mock.calls[0][0]).toEqual({
+    selected_text: '鲲',
+    prefix_text: '𠮷鲲与',
+    suffix_text: '。',
+    start_offset: 4,
+    end_offset: 5,
+  });
+  window.getSelection()!.removeAllRanges();
+});
+it('合上参考保留新要点，体会独立保存，白话停笔后自动保存', async () => {
+  render(<TranslateStudio passageId="p" />);
+  expect(await screen.findByText('这是参考全文')).toBeVisible();
+  fireEvent.change(screen.getByLabelText('我记下的要点'), { target: { value: '大小之辨' } });
+  fireEvent.click(screen.getByText('合上参考，用自己的话说 →'));
+  expect(await screen.findByText('大小之辨', { selector: 'p' })).toBeVisible();
+  expect(screen.queryByText('这是参考全文')).toBeNull();
+  expect(invoke).toHaveBeenCalledWith('update_reference_key_points', {
+    entryId: 'r',
+    keyPoints: '大小之辨',
+  });
+  fireEvent.change(screen.getByLabelText('我的白话'), { target: { value: '北方有条大鱼' } });
+  fireEvent.change(screen.getByLabelText('手记内容'), { target: { value: '想到小时候' } });
+  fireEvent.click(screen.getByText('保存手记'));
+  await waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith('upsert_note', {
+      input: expect.objectContaining({ passage_id: 'p', content: '想到小时候', note_type: 'insight' }),
+    }),
+  );
+  expect(invoke.mock.calls.filter((c) => c[0] === 'save_interpretation')).toHaveLength(0);
+  await waitFor(
+    () =>
+      expect(invoke).toHaveBeenCalledWith('save_interpretation', {
+        passageId: 'p',
+        content: '北方有条大鱼',
+        originType: 'autosave',
+        changeNote: '',
+        isFinalized: false,
+      }),
+    { timeout: 2000 },
+  );
+  expect(screen.getByLabelText('我的白话')).toHaveValue('北方有条大鱼');
+});
+const block: PublicBlock = {
+  id: 'b',
+  title: '原文',
+  content: '鲲',
+  layout: 'original',
+  subtitle: '',
+  bg_theme: 'paper_plain',
+  block_type: 'original',
+  ruby_items,
+  priority: 'must',
+  show_in_handout: true,
+};
+it('缺少密钥时提示离线可用，采用口语建议前先保存原话', async () => {
+  invoke.mockImplementation(async (cmd: string, args) => {
+    if (cmd === 'get_passage_studio') return studio;
+    if (cmd === 'invoke_ai_assistant')
+      return args.request.action === 'polish_oral'
+        ? { ok: true, content: '从前有一条大鱼' }
+        : { ok: false, code: 'missing_api_key' };
+    return [];
+  });
+  render(<TranslateStudio passageId="p" />);
+  fireEvent.click(await screen.findByText('合上参考，用自己的话说 →'));
+  fireEvent.click(await screen.findByText('帮我解释字词'));
+  expect(await screen.findByText(/离线研读不受影响/)).toBeVisible();
+  fireEvent.change(screen.getByLabelText('我的白话'), { target: { value: '有鱼' } });
+  fireEvent.click(screen.getByText('帮我说得更口语自然'));
+  fireEvent.click(await screen.findByText(/^采用建议/));
+  await waitFor(() =>
+    expect(
+      invoke.mock.calls.filter((c) => c[0] === 'save_interpretation').map((c) => c[1].content),
+    ).toEqual(['有鱼', '从前有一条大鱼']),
+  );
+  expect(screen.getByLabelText('我的白话')).toHaveValue('从前有一条大鱼');
+});
+const initial: LivePresentationState = {
+  is_masked: false,
+  lesson_id: 'l',
+  lesson_title: '逍遥游',
+  core_takeaway: '自由',
+  current_index: 0,
+  compact_20min: false,
+  show_ruby: true,
+  theme: 'warm_paper',
+  font_scale: 1.2,
+  visible_blocks: [block],
+};
+it('学员先监听再拉取，跟随翻页并拒绝私人内容', async () => {
+  const off = vi.fn();
+  listen.mockResolvedValue(off);
+  invoke.mockResolvedValue(initial);
+  const { unmount } = render(<AudienceWindow />);
+  expect(await screen.findByText('kūn')).toBeVisible();
+  expect(listen).toHaveBeenCalledWith('lesson:sync-slide', expect.any(Function));
+  expect(invoke).toHaveBeenCalledWith('get_live_presentation_state', undefined);
+  expect(listen.mock.invocationCallOrder[0]).toBeLessThan(invoke.mock.invocationCallOrder[0]);
+  expect(document.documentElement.dataset.theme).toBe('warm_paper');
+  function emit(b: PublicBlock) {
+    act(() => listen.mock.calls[0][1]({ payload: { ...initial, visible_blocks: [b] } }));
+  }
+  emit({ ...block, content: '下一张' });
+  expect(screen.getByText('下一张')).toBeVisible();
+  for (const patch of [
+    { block_type: 'reminder' },
+    { show_in_handout: false },
+    { priority: 'next_time' as const },
+  ]) {
+    emit({ ...block, ...patch, title: '私密标题', content: '家人隐私' });
+    expect(screen.queryByText(/家人隐私|私密标题/)).toBeNull();
+  }
+  unmount();
+  expect(off).toHaveBeenCalledOnce();
+});
+it('拉取期间收到更新，迟到的旧状态不会覆盖新画面', async () => {
+  let resolve!: (s: LivePresentationState) => void;
+  listen.mockResolvedValue(vi.fn());
+  invoke.mockReturnValue(
+    new Promise<LivePresentationState>((r) => {
+      resolve = r;
+    }),
+  );
+  render(<AudienceWindow />);
+  await waitFor(() => expect(invoke).toHaveBeenCalled());
+  await act(async () => {
+    listen.mock.calls[0][1]({
+      payload: { ...initial, visible_blocks: [{ ...block, content: '最新一节' }] },
+    });
+    resolve(initial);
+  });
+  expect(screen.getByText('最新一节')).toBeVisible();
+});
+
+it('盗跖默认可读且名家译文永不进入助教请求', async () => {
+  const plain = '孔子和柳下季是朋友，柳下季的弟弟名叫盗跖。';
+  const data = {
+    ...studio,
+    reference_entries: [],
+    passage: {
+      ...studio.passage,
+      original: '孔子与柳下季为友，柳下季之弟名曰盗跖。',
+      builtin_plain: plain,
+    },
+    builtin_references: [
+      {
+        id: 'a',
+        kind: 'plain',
+        content: plain,
+        ai_allowed: true,
+        annotations: [{ term: '跖', text: '人名' }],
+      },
+      {
+        id: 'b',
+        kind: 'scholar_translation',
+        author: '陈鼓应',
+        content: '学者本机译文',
+        ai_allowed: false,
+      },
+      { id: 'c', kind: 'commentary', content: '受限注释', ai_allowed: false },
+    ],
+  };
+  invoke.mockImplementation(async (k) =>
+    k === 'get_passage_studio' ? data : k === 'invoke_ai_assistant' ? { ok: true, content: '回答' } : [],
+  );
+  render(<TranslateStudio passageId="p" />);
+  expect(await screen.findByText(plain)).toBeVisible();
+  expect(screen.getByText('人名')).toBeVisible();
+  expect(screen.queryByPlaceholderText('书名')).toBeNull();
+  fireEvent.click(screen.getByText('名家对照'));
+  expect(screen.getByText('学者本机译文')).toBeVisible();
+  fireEvent.click(screen.getByText('合上参考，用自己的话说 →'));
+  fireEvent.click(await screen.findByText('对比参考异同'));
+  await screen.findByText('回答');
+  const request = invoke.mock.calls.find((c) => c[0] === 'invoke_ai_assistant')![1];
+  expect(request.request.content).toBe(plain);
+  expect(JSON.stringify(request)).not.toMatch(/陈鼓应|学者本机译文|受限注释/);
+});
+it('遮屏事件先到时，迟到的开讲状态不能揭开待机画面', async () => {
+  let resolve!: (s: LivePresentationState) => void;
+  listen.mockResolvedValue(vi.fn());
+  invoke.mockReturnValue(
+    new Promise<LivePresentationState>((r) => {
+      resolve = r;
+    }),
+  );
+  render(<AudienceWindow />);
+  await waitFor(() => expect(invoke).toHaveBeenCalled());
+  await act(async () => {
+    listen.mock.calls[0][1]({ payload: { ...initial, is_masked: true } });
+    resolve(initial);
+  });
+  expect(screen.getByText(/静候开讲/)).toBeVisible();
+  expect(screen.queryByText('鲲')).toBeNull();
+});

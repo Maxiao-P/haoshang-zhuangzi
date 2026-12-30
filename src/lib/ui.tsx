@@ -1,0 +1,187 @@
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useRef,
+  type ReactNode,
+  type ButtonHTMLAttributes,
+} from 'react';
+import { createPortal } from 'react-dom';
+import { X, RefreshCw, type LucideIcon } from 'lucide-react';
+import { useToastStore } from '../stores/useToastStore';
+import { formatError, callCommand } from './tauriApi';
+import type { Note } from '../types/contracts';
+export const toast = (msg: string) => useToastStore.getState().push(msg);
+export const fail = (e: unknown) => toast(formatError(e));
+export const pages = {
+  home: '今日书房',
+  reader: '研读庄子',
+  notes: '我的手记',
+  lesson: '课件讲堂',
+};
+export type Page = keyof typeof pages | 'studio' | 'present' | 'slides';
+export type Route = {
+  page: Page;
+  id?: string;
+  chapter?: string;
+  create?: boolean;
+  importDeck?: boolean;
+  focus?: boolean;
+  quote?: string;
+};
+export type Overlay = 'reading' | 'settings' | 'search' | 'quick';
+export type Draft = { note?: Note; passage?: string; text?: string };
+type BeforeLeave = () => Promise<boolean>;
+export const Navigation = createContext({
+  go: (_r: Route) => {},
+  open: (_o: Overlay, _d?: Draft) => {},
+  revision: 0,
+  beforeLeave: (_fn?: BeforeLeave) => {},
+});
+export const useNav = () => useContext(Navigation);
+export function useBeforeLeave(save: BeforeLeave) {
+  const { beforeLeave } = useNav();
+  useEffect(() => {
+    beforeLeave(save);
+    return () => beforeLeave();
+  }, [beforeLeave, save]);
+}
+export const noteTypes: Record<string, string> = {
+  quote: '摘录金句',
+  insight: '读书感悟',
+  fable: '寓言故事',
+  life_case: '生活案例',
+  question: '讨论提问',
+};
+export async function basket(passage_id: string, content: string, note_type = 'quote') {
+  await callCommand('upsert_note', {
+    input: { passage_id, content, note_type, in_weekly_basket: true },
+  });
+  toast('已放进本周备课篮');
+}
+export function B({
+  icon: Icon,
+  kind = 'ghost',
+  children,
+  className = '',
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { icon?: LucideIcon; kind?: string }) {
+  return (
+    <button type="button" className={'btn btn-' + kind + ' ' + className} {...props}>
+      {Icon && <Icon aria-hidden size={19} />}
+      {children}
+    </button>
+  );
+}
+export function Modal({
+  title,
+  close,
+  children,
+  drawer = false,
+}: {
+  title: string;
+  close: () => void;
+  children: ReactNode;
+  drawer?: boolean;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement;
+    ref.current?.focus();
+    return () => prev?.focus();
+  }, []);
+  const style = drawer ? 'drawer' : 'modal';
+  return createPortal(
+    <div
+      className={style + '-backdrop'}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) close();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') close();
+        if (e.key === 'Tab') {
+          const list = ref.current!.querySelectorAll<HTMLElement>(
+            'button:enabled,input:enabled,textarea:enabled,select:enabled,summary',
+          );
+          const first = list[0],
+            last = list[list.length - 1];
+          if (
+            e.shiftKey &&
+            (document.activeElement === first || document.activeElement === ref.current)
+          ) {
+            e.preventDefault();
+            last?.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first?.focus();
+          }
+        }
+      }}
+    >
+      <div
+        tabIndex={-1}
+        ref={ref}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className={style + '-panel stack'}
+      >
+        <div className="row between">
+          <h2>{title}</h2>
+          <B icon={X} onClick={close}>
+            关闭
+          </B>
+        </div>
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = []) {
+  const [data, set] = useState<T>(),
+    [error, setError] = useState(''),
+    [n, tick] = useState(0);
+  const reload = () => tick((i) => i + 1);
+  useEffect(() => {
+    let alive = true;
+    setError('');
+    load().then(
+      (v) => {
+        if (alive) set(v);
+      },
+      (e) => {
+        if (alive) setError(formatError(e));
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [...deps, n]);
+  const pending = error ? (
+    <div role="alert">
+      {error}
+      <B icon={RefreshCw} onClick={reload}>
+        重试
+      </B>
+    </div>
+  ) : (
+    <p>正在翻开书页…</p>
+  );
+  return { data, reload, pending, error, set };
+}
+export function useTask() {
+  const [busy, set] = useState(false);
+  return {
+    busy,
+    run: (job: () => Promise<unknown>) => {
+      if (!busy) {
+        set(true);
+        job()
+          .catch(fail)
+          .finally(() => set(false));
+      }
+    },
+  };
+}

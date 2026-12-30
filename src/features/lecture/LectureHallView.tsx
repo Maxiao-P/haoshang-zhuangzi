@@ -1,0 +1,457 @@
+import { useState } from 'react';
+import { Plus, Upload, Play, PenLine, BookOpen, Search } from 'lucide-react';
+import { B, useLoad, useNav, useTask, Modal, toast, type Route } from '../../lib/ui';
+import { callCommand } from '../../lib/tauriApi';
+import { ART, chapterArt } from '../../assets/art/manifest';
+import { SlideRenderer } from './SlideRenderer';
+import { createLesson } from './lessonData';
+import { asData } from './pptxExport';
+import { ExportDialog } from './ExportDialog';
+import { HandoutPreviewModal } from './HandoutPreviewModal';
+import type { Lesson, ExternalDeck, LessonDetail } from '../../types/contracts';
+
+type Archive = Lesson | ExternalDeck;
+const date = (a: Archive) => ('file_type' in a ? a.deck_date : a.lesson_date);
+const reviewed = (a: Archive) => !!(a.reflection_next || a.reflection_resonance || a.reflection_unclear);
+function Cover({ lesson }: { lesson: Lesson }) {
+  const { data, pending } = useLoad(
+    () => callCommand('get_lesson_detail', { lessonId: lesson.id }),
+    [lesson.id, lesson.updated_at],
+  );
+  return data ? (
+    data.blocks[0] ? (
+      <SlideRenderer block={data.blocks[0]} />
+    ) : (
+      <div className="book">{lesson.title}</div>
+    )
+  ) : (
+    pending
+  );
+}
+export function Current({ lesson, home = false }: { lesson: Lesson; home?: boolean }) {
+  const { go } = useNav();
+  const { data, pending } = useLoad(
+    () => callCommand('get_lesson_detail', { lessonId: lesson.id }),
+    [lesson.id],
+  );
+  const edit = () => go({ page: 'slides', id: lesson.id });
+  return (
+    <article className="current paper-surface">
+      <button className="preview" onClick={edit}>
+        {data ? (
+          data.blocks[0] ? (
+            <SlideRenderer block={data.blocks[0]} />
+          ) : (
+            <div className="book">{lesson.title}</div>
+          )
+        ) : (
+          pending
+        )}
+      </button>
+      <div className="description stack">
+        <div className="eyebrow">
+          {lesson.lesson_date}　 ·　 {data?.blocks.length ?? '…'} 页
+        </div>
+        <h3>{lesson.title}</h3>
+        {lesson.core_takeaway && <p className="quiet">{lesson.core_takeaway}</p>}
+        <div className="row">
+          <B kind="primary" icon={PenLine} onClick={edit}>
+            继续备课
+          </B>
+          <B
+            kind="secondary"
+            disabled={!data?.blocks.length}
+            icon={Play}
+            onClick={() => go({ page: 'present', id: lesson.id })}
+          >
+            {home ? '开始讲课' : '播放并共享'}
+          </B>
+        </div>
+      </div>
+    </article>
+  );
+}
+export function LectureHallView({ route }: { route?: Route }) {
+  const { go } = useNav(),
+    { busy, run } = useTask();
+  const { data, pending, reload } = useLoad(async () => {
+    const [all, old] = await Promise.all([
+      callCommand('list_lessons'),
+      callCommand('list_external_decks'),
+    ]);
+    return {
+      active: all.filter((l) => l.status !== 'completed'),
+      library: [...all.filter((l) => l.status === 'completed'), ...old].sort((a, b) =>
+        date(b).localeCompare(date(a)),
+      ),
+    };
+  });
+  const [filter, set] = useState(0),
+    [q, search] = useState(''),
+    [modal, show] = useState(route?.importDeck ? 'import' : route?.create ? 'create' : ''),
+    [id, pick] = useState(route?.id),
+    [file, choose] = useState<File>();
+  function close() {
+    show('');
+    pick(undefined);
+    choose(undefined);
+  }
+  function select(file?: File) {
+    if (file && file.size > 80 * 1024 * 1024) return toast('文件不能超过 80 MB');
+    if (!file || !/\.(pdf|pptx)$/i.test(file.name)) return toast('请选择 PPTX 或 PDF 文件');
+    choose(file);
+    show('import');
+  }
+  const selected = data?.library.find((a) => a.id === id);
+  const list = data?.library.filter(
+    (a) =>
+      [true, !('file_type' in a), 'file_type' in a, reviewed(a)][filter] &&
+      [a.title, date(a), 'summary' in a ? a.summary : a.core_takeaway]
+        .join(' ')
+        .toLowerCase()
+        .includes(q.trim().toLowerCase()),
+  );
+  return (
+    <div
+      className="hall stack"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        select(e.dataTransfer.files[0]);
+      }}
+    >
+      <header className="scroll-art">
+        <img src={ART.hallBanner} alt="" />
+        <div>
+          <h1>
+            课件讲堂 <i className="seal">濠上</i>
+          </h1>
+          <div className="row">
+            <B icon={Upload} kind="secondary" onClick={() => show('import')}>
+              导入旧 PPT / PDF
+            </B>
+            <B kind="primary" icon={Plus} onClick={() => show('create')}>
+              新建课件
+            </B>
+          </div>
+        </div>
+      </header>
+      <div className="library-body stack">
+        <h2 className="rule">本周正在备课</h2>
+        {!data ? (
+          pending
+        ) : data.active.length ? (
+          <div className="active-books">
+            {data.active.map((l) => (
+              <Current key={l.id} lesson={l} />
+            ))}
+          </div>
+        ) : (
+          <B onClick={() => show('create')}>从一张新课件开始 →</B>
+        )}
+        <div className="row between library">
+          <h2>往期课件库</h2>
+          <div className="row actions">
+            {['全部', '濠上制作', '导入的老课件', '已复盘'].map((v, i) => (
+              <B key={i} kind={filter === i ? 'soft' : 'ghost'} onClick={() => set(i)}>
+                {v}
+              </B>
+            ))}
+          </div>
+          <label className="lookup">
+            <Search size={18} />
+            <input placeholder="搜索课件" value={q} onChange={(e) => search(e.target.value)} />
+          </label>
+        </div>
+        <div className="shelf">
+          {list?.map((a) => (
+            <button key={a.id} onClick={() => pick(a.id)}>
+              {'file_type' in a ? (
+                <div
+                  className="book"
+                  style={{ backgroundImage: 'url(' + chapterArt(a.chapter_id) + ')' }}
+                >
+                  <span>{a.title}</span>
+                </div>
+              ) : (
+                <Cover lesson={a} />
+              )}
+              <h3>{a.title}</h3>
+              <small>
+                {date(a)}　·　{'file_type' in a ? a.file_type.toUpperCase() : '濠上制作'}{' '}
+                {reviewed(a) && ' · 已复盘'}
+              </small>
+            </button>
+          ))}
+        </div>
+        {list && !list.length && (
+          <p className="quiet">
+            {q || filter
+              ? '没有找到符合条件的课件。'
+              : '结课归档后，课件会留在这里。也可以直接拖入 PPTX 或 PDF。'}
+          </p>
+        )}
+      </div>
+      {modal === 'create' && (
+        <Modal title="新建课件" close={close}>
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              run(async () => {
+                const title = String(f.get('title')).trim();
+                if (!title) return;
+                const id = await createLesson({
+                  title,
+                  template: f.get('template') as Lesson['template'],
+                  lesson_date: String(f.get('date')) || undefined,
+                  include_carryover: f.has('carry'),
+                });
+                go({ page: 'slides', id });
+              });
+            }}
+          >
+            <input className="input" name="title" required placeholder="课件标题" />
+            <input className="input" type="date" name="date" aria-label="开课日期" />
+            <select className="select" name="template">
+              <option value="blank">空白课件</option>
+              <option value="fable">读寓言</option>
+              <option value="quote">读金句</option>
+              <option value="life_topic">生活话题</option>
+            </select>
+            <label>
+              <input type="checkbox" name="carry" />
+              接上上次「留到下次」的内容
+            </label>
+            <B type="submit" disabled={busy} kind="primary">
+              开始备课
+            </B>
+          </form>
+        </Modal>
+      )}
+      {modal === 'import' && (
+        <Modal title="导入旧 PPT / PDF" close={close}>
+          <label className="wash">
+            选择文件，或把文件拖到这里
+            <input
+              className="input"
+              type="file"
+              accept=".pptx,.pdf"
+              onChange={(e) => select(e.target.files?.[0])}
+            />
+          </label>
+          {file && (
+            <External
+              key={file.name + file.size}
+              file={file}
+              done={() => {
+                reload();
+                close();
+              }}
+            />
+          )}
+        </Modal>
+      )}
+      {selected && (
+        <Modal title={selected.title} close={close}>
+          {'file_type' in selected ? (
+            <External
+              deck={selected}
+              done={() => {
+                close();
+                reload();
+              }}
+            />
+          ) : (
+            <Frozen lessonId={selected.id} />
+          )}
+          <Reflection record={selected} done={reload} />
+        </Modal>
+      )}
+    </div>
+  );
+}
+function External({ file, deck, done }: { file?: File; deck?: ExternalDeck; done: () => void }) {
+  const chapters = useLoad(() => callCommand('list_chapters')),
+    { busy, run } = useTask();
+  return (
+    <form
+      className="stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget),
+          field = (k: string) => String(data.get(k) || '').trim();
+        const info = {
+          title: field('title'),
+          chapterId: field('chapter'),
+          deckDate: field('date') || undefined,
+          summary: field('summary'),
+        };
+        run(async () => {
+          if (file)
+            await callCommand('import_external_deck_bytes', {
+              ...info,
+              chapterId: info.chapterId || undefined,
+              fileName: file.name,
+              bytesBase64: (await asData(file)).split(',')[1],
+            });
+          else if (deck) await callCommand('update_external_deck', { ...info, id: deck.id });
+          toast('课件已保存');
+          done();
+        });
+      }}
+    >
+      {deck && (
+        <B
+          kind="primary"
+          icon={BookOpen}
+          onClick={() => run(() => callCommand('open_external_deck_file', { id: deck.id }))}
+        >
+          用 PowerPoint / 阅读器打开原件
+        </B>
+      )}
+      <label>
+        标题
+        <input
+          className="input"
+          name="title"
+          required
+          defaultValue={deck?.title ?? file?.name.replace(/\.[^.]+$/, '')}
+        />
+      </label>
+      <label>
+        日期
+        <input className="input" type="date" name="date" defaultValue={deck?.deck_date} />
+      </label>
+      <label>
+        关联篇目
+        <select
+          key={String(!!chapters.data)}
+          className="select"
+          name="chapter"
+          defaultValue={deck?.chapter_id ?? ''}
+        >
+          <option value="">不关联</option>
+          {chapters.data?.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.title}
+            </option>
+          ))}
+        </select>
+      </label>
+      <textarea
+        name="summary"
+        className="textarea"
+        placeholder="课件摘要"
+        defaultValue={deck?.summary}
+      />
+      <div className="row">
+        <B kind="primary" type="submit" disabled={busy || !chapters.data}>
+          {file ? '导入归档' : '保存资料'}
+        </B>
+        {deck && (
+          <B
+            disabled={busy}
+            onClick={() => {
+              if (confirm('确认删除归档的课件和复盘？'))
+                run(async () => {
+                  await callCommand('delete_external_deck', { id: deck.id });
+                  done();
+                });
+            }}
+          >
+            删除课件
+          </B>
+        )}
+      </div>
+    </form>
+  );
+}
+function Reflection({ record, done }: { record: Archive; done: () => void }) {
+  const { run, busy } = useTask();
+  return (
+    <form
+      className="stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget),
+          values = {
+            resonance: String(f.get('a')),
+            unclear: String(f.get('b')),
+            nextPlan: String(f.get('c')),
+          };
+        run(async () => {
+          if ('file_type' in record)
+            await callCommand('save_external_deck_reflection', { id: record.id, ...values });
+          else await callCommand('save_lesson_reflection', { lessonId: record.id, ...values });
+          toast('复盘已保存');
+          done();
+        });
+      }}
+    >
+      <h3>课后三句话</h3>
+      {['哪句话最有共鸣？', '哪里还没讲清楚？', '下次想接着讲什么？'].map((v, i) => (
+        <input
+          key={v}
+          className="input"
+          placeholder={v}
+          name={'abc'[i]}
+          defaultValue={
+            [record.reflection_resonance, record.reflection_unclear, record.reflection_next][i]
+          }
+        />
+      ))}
+      <B type="submit" kind="secondary" disabled={busy}>
+        保存复盘
+      </B>
+    </form>
+  );
+}
+function Frozen({ lessonId }: { lessonId: string }) {
+  const { data, pending } = useLoad<LessonDetail>(() => callCommand('get_lesson_detail', { lessonId }));
+  const [i, pick] = useState(0),
+    [modal, set] = useState(''),
+    { go } = useNav(),
+    { run, busy } = useTask();
+  const close = () => set('');
+  if (!data) return pending;
+  return (
+    <>
+      {data.blocks[i] && (
+        <>
+          <SlideRenderer block={data.blocks[i]} />
+          <div className="row">
+            <B disabled={!i} onClick={() => pick(i - 1)}>
+              上一页
+            </B>
+            {i + 1} / {data.blocks.length}
+            <B disabled={i + 1 >= data.blocks.length} onClick={() => pick(i + 1)}>
+              下一页
+            </B>
+          </div>
+        </>
+      )}
+      <div className="row">
+        <B onClick={() => set('hand')}>预览讲义</B>
+        <B onClick={() => set('ppt')}>导出 PPTX</B>
+        <B
+          kind="primary"
+          disabled={busy}
+          onClick={() =>
+            run(async () =>
+              go({
+                page: 'slides',
+                id: (await callCommand('duplicate_lesson', { lessonId })).lesson.id,
+              }),
+            )
+          }
+        >
+          复制一份重新备课
+        </B>
+      </div>
+      {modal === 'hand' && <HandoutPreviewModal {...data} close={close} />}
+      {modal === 'ppt' && <ExportDialog detail={data} close={close} />}
+    </>
+  );
+}
