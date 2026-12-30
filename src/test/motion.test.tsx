@@ -18,17 +18,14 @@ it('导航复用同一条游墨，切页、进入化译和调整窗口后跟随�
   expect(ink).not.toHaveAttribute('data-ready');
   const reader = screen.getByRole('button', { name: '研读庄子' });
   let left = 104;
-  Object.defineProperties(reader, {
-    offsetLeft: { get: () => left },
-    offsetWidth: { value: 94 },
-  });
+  reader.getBoundingClientRect = () => new DOMRect(left + 0.25, 0, 94.5, 46);
   rerender(<TopNav page="reader" />);
   expect(ink).toHaveAttribute('data-ready');
-  expect(ink.style.transform).toBe('translateX(104px) scaleX(94)');
+  expect(ink.style.transform).toBe('translateX(104.25px) scaleX(0.945)');
   rerender(<TopNav page="studio" />);
   expect(reader).toHaveClass('active');
   left = 118;
   fireEvent.resize(window);
   expect(container.querySelector('.nav-ink')).toBe(ink);
-  expect(ink.style.transform).toBe('translateX(118px) scaleX(94)');
+  expect(ink.style.transform).toBe('translateX(118.25px) scaleX(0.945)');
 });

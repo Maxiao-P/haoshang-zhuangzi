@@ -36,8 +36,14 @@ fn note_sources_follow_passages() -> Result<()> {
         check(&global_search(&c, q.into())?["notes"][0]);
     }
     update_passage_section_title(&c, pid.into(), "新题".into())?;
-    assert_eq!(global_search(&c, "新题".into())?["notes"][0]["section_title"], "新题");
-    let free = upsert_note(&c, from_value(json!({"note_type":"insight","content":"散记"}))?)?;
+    assert_eq!(
+        global_search(&c, "新题".into())?["notes"][0]["section_title"],
+        "新题"
+    );
+    let free = upsert_note(
+        &c,
+        from_value(json!({"note_type":"insight","content":"散记"}))?,
+    )?;
     assert!(free["chapter_id"].is_null());
     Ok(())
 }
@@ -339,7 +345,7 @@ fn whole_book_readings_and_permissions() -> Result<()> {
             }
         }
     }
-    assert_eq!((count, scholars), (162, 320));
+    assert_eq!((count, scholars), (162, 266));
     Ok(())
 }
 #[test]
@@ -586,5 +592,131 @@ fn pptx_runs_are_checked_before_writing() -> Result<()> {
             assert!(!dir.path().join("濠上课件/分享.pptx").exists());
         }
     }
+    Ok(())
+}
+
+fn check_text(id: &str, text: &str) {
+    assert!(
+        !text.trim().is_empty()
+            && !text
+                .chars()
+                .any(|ch| ('\u{e000}'..='\u{f8ff}').contains(&ch))
+            && !text.contains(['�', '□', '\0', '\u{feff}', '\u{fffc}'])
+            && !text.contains("**")
+            && !text.contains("???"),
+        "{id}"
+    );
+    let mut stack = Vec::new();
+    for ch in text.chars() {
+        match ch {
+            '「' => stack.push('」'),
+            '『' => stack.push('』'),
+            '“' => stack.push('”'),
+            '‘' => stack.push('’'),
+            '」' | '』' | '”' | '’' => assert_eq!(stack.pop(), Some(ch), "{id}"),
+            _ => {}
+        }
+    }
+    assert!(stack.is_empty(), "{id}");
+}
+
+#[test]
+fn corpus_integrity_after_upgrade() -> Result<()> {
+    let (dir, old) = fixture();
+    old.execute_batch("UPDATE passages SET original=rtrim(original,'』') WHERE id='ch_03_p003';
+        UPDATE builtin_references SET content='”残片' WHERE kind='scholar_translation';
+        INSERT INTO builtin_references(id,passage_id,kind,source_title,author,content,annotations_json,export_allowed,ai_allowed,order_index)
+        VALUES('stale','ch_05_p004','scholar_translation','旧','方勇','错段','[]',0,0,3);")?;
+    drop(old);
+    let c = open(&dir.path().join("test.db"))?;
+    let data = rows(&c, "SELECT p.id,p.original,r.kind,r.content,r.author,r.source_title FROM passages p JOIN builtin_references r ON r.passage_id=p.id", [])?;
+    // Rank each translation against every passage, including passages of similar length.
+    // A vocabulary match flags swapped records for review, not proof of verbatim attribution.
+    let pairs = |s: &str| {
+        s.chars()
+            .filter(|ch| ch.is_alphanumeric())
+            .collect::<Vec<_>>()
+            .windows(2)
+            .map(|w| (w[0], w[1]))
+            .collect::<std::collections::HashSet<_>>()
+    };
+    let candidates: Vec<_> = data
+        .iter()
+        .filter(|r| r["kind"] == "plain")
+        .map(|r| {
+            let text = format!(
+                "{}{}",
+                r["original"].as_str().unwrap(),
+                r["content"].as_str().unwrap()
+            );
+            (r["id"].as_str().unwrap().to_owned(), pairs(&text))
+        })
+        .collect();
+    let mut counts = [0; 3];
+    for r in data {
+        let id = r["id"].as_str().unwrap();
+        let original = r["original"].as_str().unwrap();
+        let text = r["content"].as_str().unwrap();
+        let title = match r["kind"].as_str().unwrap() {
+            "plain" => {
+                counts[0] += 1;
+                check_text(id, original);
+                check_text(id, text);
+                "濠上通俗白话（参考整理）"
+            }
+            "commentary" => {
+                counts[1] += 1;
+                assert_eq!(text.matches("**").count() % 2, 0, "{id}");
+                check_text(id, &text.replace("**", ""));
+                "濠上逐字精注与章旨"
+            }
+            "scholar_translation" => {
+                counts[2] += 1;
+                check_text(id, text);
+                let words = pairs(text);
+                let best = candidates
+                    .iter()
+                    .map(|(candidate, context)| {
+                        let score = words.intersection(context).count() as f64
+                            / (context.len() as f64).sqrt();
+                        (candidate, score)
+                    })
+                    .max_by(|a, b| a.1.total_cmp(&b.1))
+                    .unwrap();
+                assert_eq!(best.0, id, "check passage alignment for {id}");
+                let ratio = text.chars().count() as f64 / original.chars().count() as f64;
+                assert!((0.7..=3.2).contains(&ratio), "{id}");
+                assert!(!text.contains(['\r', '\t', ' ']));
+                for part in text.lines() {
+                    assert!(!part.starts_with(['”', '’', '，', '。', '；', '…', '、', '：']));
+                    assert!(
+                        part.trim_end_matches(['”', '’'])
+                            .ends_with(['。', '！', '？']),
+                        "{id}"
+                    );
+                }
+                match id {
+                    "ch_02_p007" => assert!(text.contains("朝三")),
+                    "ch_04_p006" => assert!(text.contains("支离疏")),
+                    "ch_05_p004" => panic!("retired translation"),
+                    _ => {}
+                }
+                match r["author"].as_str().unwrap() {
+                    "陈鼓应" => "《庄子今注今译》",
+                    "方勇" => "《庄子》译注（中华书局）",
+                    _ => "学者译文",
+                }
+            }
+            _ => continue,
+        };
+        assert_eq!(r["source_title"], title);
+    }
+    assert_eq!(counts, [162, 162, 266]);
+    let ruby: String = c.query_row(
+        "SELECT ruby_json FROM passages WHERE id='ch_17_p007'",
+        [],
+        |r| r.get(0),
+    )?;
+    assert!(ruby.contains("儵") && ruby.contains("tiáo") && ruby.contains("白条鱼"));
     Ok(())
 }

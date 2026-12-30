@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Plus, Save, Columns2 } from 'lucide-react';
+import { BookOpen, Plus, Save, Columns2 } from 'lucide-react';
 import { B, toast, useTask } from '../../lib/ui';
 import { callCommand } from '../../lib/tauriApi';
-import { Annotations } from '../../components/Annotations';
+import { Annotations, renderEmphasis } from '../../components/Annotations';
+import { plainSource } from '../../lib/sources';
 import type { Reference, Source, Studio } from '../../types/contracts';
 export function References({
   data,
@@ -51,27 +52,58 @@ export function References({
           </button>
         ))}
       </div>
-      <div className="reference-body">
+      <div key={tab} className="reference-body">
         {tab !== 3 ? (
           <>
-            {tab === 1 && (
-              <p className="wash quiet">仅供本机个人研学对照，绝不导出至学员画面、PPTX 或讲义</p>
+            {tab === 1 && list.length > 0 && (
+              <p className="wash quiet">
+                仅供本机个人研学对照，按本节节选，不发送给 AI，也不导出至学员画面、PPTX 或讲义
+              </p>
             )}
             {list.map((r) => (
               <article key={r.id}>
-                {tab !== 0 && (
-                  <h3>
-                    {r.author}　{r.source_title}
-                  </h3>
-                )}
-                <p className="prose zhuangzi-plain">{r.content}</p>
+                <h3 className="source-credit">
+                  <BookOpen size={17} aria-hidden />
+                  <span>
+                    {r.author ? r.author + ' · ' : ''}
+                    {r.source_title || (tab === 0 ? plainSource : '')}
+                  </span>
+                </h3>
+                <p className="prose zhuangzi-plain">{renderEmphasis(r.content)}</p>
               </article>
             ))}
-            {!list.length && <p>{tab === 0 ? data.passage.builtin_plain : '本节暂无相关资料。'}</p>}
+            {!list.length &&
+              (tab === 0 && data.passage.builtin_plain ? (
+                <article>
+                  <h3 className="source-credit">{plainSource}</h3>
+                  <p className="prose zhuangzi-plain">{data.passage.builtin_plain}</p>
+                </article>
+              ) : tab === 1 ? (
+                <div className="stack wash">
+                  <p>本节暂未收录名家对照，可先参考通俗白话或添加手头书本摘录</p>
+                  <div className="row">
+                    <B kind="secondary" onClick={() => show(0)}>
+                      看通俗白话
+                    </B>
+                    <B
+                      onClick={() => {
+                        show(3);
+                        expand(true);
+                      }}
+                    >
+                      添加书摘
+                    </B>
+                  </div>
+                </div>
+              ) : (
+                <p>本节暂无相关资料。</p>
+              ))}
             {tab === 0 && (
               <Annotations
                 items={
-                  list[0]?.annotations.length ? list[0].annotations : data.passage.builtin_annotations
+                  list[0]?.annotations.length
+                    ? list[0].annotations
+                    : data.passage.builtin_annotations
                 }
               />
             )}
@@ -108,7 +140,10 @@ export function References({
               </select>
             )}
             {(compare
-              ? [entries[active], entries[second === active ? (active + 1) % entries.length : second]]
+              ? [
+                  entries[active],
+                  entries[second === active ? (active + 1) % entries.length : second],
+                ]
               : [entries[active]]
             )
               .filter(Boolean)
@@ -176,7 +211,12 @@ export function References({
                   });
                 }}
               >
-                <select className="select" value={source} onChange={(e) => select(e.target.value)}>
+                <select
+                  aria-label="选择书目"
+                  className="select"
+                  value={source}
+                  onChange={(e) => select(e.target.value)}
+                >
                   <option value="">新建书目</option>
                   {sources.map((s) => (
                     <option value={s.id} key={s.id}>
@@ -186,15 +226,22 @@ export function References({
                 </select>
                 {!source && (
                   <>
-                    <input className="input" name="book" required placeholder="书名" />
-                    <input className="input" name="author" placeholder="作者" />
+                    <input
+                      className="input"
+                      name="book"
+                      required
+                      aria-label="书名"
+                      placeholder="书名"
+                    />
+                    <input className="input" name="author" aria-label="作者" placeholder="作者" />
                   </>
                 )}
-                <input className="input" name="page" placeholder="页码" />
+                <input className="input" name="page" aria-label="页码" placeholder="页码" />
                 <textarea
                   required
                   className="textarea"
                   name="content"
+                  aria-label="参考文字"
                   placeholder="粘贴或录入参考文字"
                 />
                 <B disabled={busy} type="submit">

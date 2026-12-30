@@ -14,7 +14,8 @@ import type { LessonPreview, Lesson, ExternalDeck, LessonDetail } from '../../ty
 
 type Archive = LessonPreview | ExternalDeck;
 const date = (a: Archive) => ('file_type' in a ? a.deck_date : a.lesson_date);
-const reviewed = (a: Archive) => !!(a.reflection_next || a.reflection_resonance || a.reflection_unclear);
+const reviewed = (a: Archive) =>
+  !!(a.reflection_next || a.reflection_resonance || a.reflection_unclear);
 function Cover({ lesson }: { lesson: LessonPreview }) {
   return lesson.cover_block ? (
     <SlideRenderer block={{ ...lesson.cover_block, ruby_items: [] }} />
@@ -83,7 +84,10 @@ export function LectureHallView({ route }: { route?: Route }) {
   const { go } = useNav(),
     { busy, run } = useTask();
   const { data, pending, reload } = useLoad(async () => {
-    const [all, old] = await Promise.all([listLessonsWithPreview(), callCommand('list_external_decks')]);
+    const [all, old] = await Promise.all([
+      listLessonsWithPreview(),
+      callCommand('list_external_decks'),
+    ]);
     return {
       active: activeLessons(all),
       next: all
@@ -181,7 +185,13 @@ export function LectureHallView({ route }: { route?: Route }) {
           </div>
           <label className="lookup">
             <Search size={18} />
-            <input placeholder="搜索课件" value={q} onChange={(e) => search(e.target.value)} />
+            <input
+              type="search"
+              aria-label="搜索课件"
+              placeholder="搜索课件…"
+              value={q}
+              onChange={(e) => search(e.target.value)}
+            />
           </label>
         </div>
         <div className="shelf">
@@ -205,7 +215,9 @@ export function LectureHallView({ route }: { route?: Route }) {
                 </h3>
                 <small>
                   {date(a)}　·　
-                  {'file_type' in a ? a.file_type.toUpperCase() : '濠上制作 · ' + a.block_count + ' 页'}{' '}
+                  {'file_type' in a
+                    ? a.file_type.toUpperCase()
+                    : '濠上制作 · ' + a.block_count + ' 页'}{' '}
                   {reviewed(a) && ' · 已复盘'}
                 </small>
               </button>
@@ -258,9 +270,12 @@ export function LectureHallView({ route }: { route?: Route }) {
               });
             }}
           >
-            <input className="input" name="title" required placeholder="课件标题" />
+            <label>
+              课件标题
+              <input className="input" name="title" required placeholder="课件标题" />
+            </label>
             <input className="input" type="date" name="date" aria-label="开课日期" />
-            <select className="select" name="template">
+            <select aria-label="课件模板" className="select" name="template">
               <option value="blank">空白课件</option>
               <option value="fable">读寓言</option>
               <option value="quote">读金句</option>
@@ -461,7 +476,9 @@ function Reflection({ record, done }: { record: Archive; done: () => void }) {
   );
 }
 function Frozen({ lessonId }: { lessonId: string }) {
-  const { data, pending } = useLoad<LessonDetail>(() => callCommand('get_lesson_detail', { lessonId }));
+  const { data, pending } = useLoad<LessonDetail>(() =>
+    callCommand('get_lesson_detail', { lessonId }),
+  );
   const [i, pick] = useState(0),
     [modal, set] = useState(''),
     { go } = useNav(),

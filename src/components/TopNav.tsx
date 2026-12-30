@@ -7,17 +7,21 @@ export function TopNav({ page }: { page: Page }) {
   const { go, open } = useNav();
   const previousPage = useRef(page);
   const links = useRef<HTMLElement>(null);
+  const selected = page === 'studio' ? 'reader' : page === 'present' ? 'lesson' : page;
   useLayoutEffect(() => {
     const nav = links.current!;
     const active = nav.querySelector<HTMLElement>('.active');
     const line = nav.querySelector<HTMLElement>('.nav-ink')!;
     if (!active) return;
+    let disposed = false;
     function measure() {
-      const { offsetLeft, offsetWidth, offsetTop, offsetHeight } = active!;
-      // Keep the baseline on the selected row when the links wrap.
-      line.style.bottom = nav.clientHeight - offsetTop - offsetHeight + 'px';
-      line.style.transform = 'translateX(' + offsetLeft + 'px) scaleX(' + offsetWidth + ')';
+      if (disposed) return;
+      const box = active!.getBoundingClientRect();
+      const parent = nav.getBoundingClientRect();
+      line.style.bottom = parent.bottom - box.bottom + 'px';
+      line.style.transform = `translateX(${box.left - parent.left}px) scaleX(${box.width / 100})`;
     }
+    void document.fonts?.ready.then(measure);
     if (previousPage.current !== page) line.dataset.ready = 'true';
     previousPage.current = page;
     measure();
@@ -26,6 +30,7 @@ export function TopNav({ page }: { page: Page }) {
     nav.querySelectorAll('button').forEach((button) => observer?.observe(button));
     window.addEventListener('resize', measure);
     return () => {
+      disposed = true;
       observer?.disconnect();
       window.removeEventListener('resize', measure);
     };
@@ -41,12 +46,8 @@ export function TopNav({ page }: { page: Page }) {
         {(Object.keys(pages) as (keyof typeof pages)[]).map((p) => (
           <button
             key={p}
-            className={
-              'nav-item ' +
-              (p === (page === 'studio' ? 'reader' : page === 'present' ? 'lesson' : page)
-                ? 'active'
-                : '')
-            }
+            aria-current={p === selected ? 'page' : undefined}
+            className={'nav-item' + (p === selected ? ' active' : '')}
             onClick={() => go({ page: p })}
           >
             {pages[p]}

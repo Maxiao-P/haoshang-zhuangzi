@@ -35,13 +35,23 @@ const kinds: Record<SlideLayout, string> = {
   summary: 'summary',
 };
 export function SlideStudioView({ lessonId }: { lessonId: string }) {
-  const { data, pending } = useLoad(() => callCommand('get_lesson_detail', { lessonId }), [lessonId]);
+  const { data, pending } = useLoad(
+    () => callCommand('get_lesson_detail', { lessonId }),
+    [lessonId],
+  );
   const { go } = useNav();
   return data && data.lesson.status !== 'completed' ? (
     <Editor key={lessonId} detail={data} />
   ) : (
     <>
-      <B onClick={() => go({ page: 'lesson' })}>返回课件讲堂</B>
+      <B
+        kind="secondary"
+        className="return-button"
+        icon={ArrowLeft}
+        onClick={() => go({ page: 'lesson' })}
+      >
+        返回课件讲堂
+      </B>
       {data ? '本课已归档' : pending}
     </>
   );
@@ -194,11 +204,16 @@ function Editor({ detail }: { detail: LessonDetail }) {
   return (
     <div className="workspace">
       <header className="toolbar" inert={busy}>
-        <B icon={ArrowLeft} onClick={() => go({ page: 'lesson' })}>
+        <B
+          kind="secondary"
+          className="return-button"
+          icon={ArrowLeft}
+          onClick={() => go({ page: 'lesson' })}
+        >
           返回课件讲堂
         </B>
         <input
-          className="deck-name"
+          className="deck-name return-title"
           aria-label="课件标题"
           title={lesson.title}
           value={lesson.title}
@@ -213,7 +228,11 @@ function Editor({ detail }: { detail: LessonDetail }) {
         <B className="save" onClick={saved}>
           {status}
         </B>
-        <B kind="primary" icon={Play} onClick={() => after(() => go({ page: 'present', id: lessonId }))}>
+        <B
+          kind="primary"
+          icon={Play}
+          onClick={() => after(() => go({ page: 'present', id: lessonId }))}
+        >
           播放并共享
         </B>
         <B kind="secondary" icon={FileDown} onClick={() => after(() => open('ppt'))}>
@@ -231,7 +250,8 @@ function Editor({ detail }: { detail: LessonDetail }) {
             <div className={i === index ? 'chosen' : ''} key={s.id}>
               <button
                 className={
-                  'frame' + (!s.show_in_handout || s.block_type === 'reminder' ? ' private-frame' : '')
+                  'frame' +
+                  (!s.show_in_handout || s.block_type === 'reminder' ? ' private-frame' : '')
                 }
                 onClick={() => after(() => select(i))}
               >
@@ -240,7 +260,11 @@ function Editor({ detail }: { detail: LessonDetail }) {
                   {(!s.show_in_handout || s.block_type === 'reminder') && (
                     <LockKeyhole size={16} aria-label="仅讲师可见" />
                   )}
-                  {s.priority === 'next_time' ? '留待下次' : s.priority === 'must' ? '必讲' : '可选'}
+                  {s.priority === 'next_time'
+                    ? '留待下次'
+                    : s.priority === 'must'
+                      ? '必讲'
+                      : '可选'}
                 </div>
                 <SlideRenderer block={s} showRuby={ruby} />
               </button>
@@ -342,7 +366,13 @@ function Editor({ detail }: { detail: LessonDetail }) {
                     : '私人页 · 仅讲师可见'}
                 </p>
               )}
-              <SlideRenderer pageIndex={index} block={b} editable onChange={change} showRuby={ruby} />
+              <SlideRenderer
+                pageIndex={index}
+                block={b}
+                editable
+                onChange={change}
+                showRuby={ruby}
+              />
               {parts && (
                 <div className="row wash ochre">
                   本页字数偏多，腾讯会议共享时学员可能看不清

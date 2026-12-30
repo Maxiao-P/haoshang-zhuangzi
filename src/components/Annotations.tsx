@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import type { BuiltinAnnotation } from '../types/contracts';
 
-function renderEmphasis(text: string) {
+export function renderEmphasis(text: string) {
   const parts = text.split(/(\*\*[^*]+\*\*)/g);
   return parts.map((part, idx) =>
     part.startsWith('**') && part.endsWith('**') && part.length > 4 ? (

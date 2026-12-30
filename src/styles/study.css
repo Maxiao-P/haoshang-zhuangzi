@@ -64,6 +64,7 @@ label:has(input[type='checkbox']) {
   display: flex;
   align-items: center;
 }
+label > .select,
 label > .textarea,
 label > .input {
   display: block;
@@ -417,7 +418,7 @@ textarea {
 /* 书房与卷首 */
 
 .top-nav {
-  padding: 8px 3.7%;
+  padding: 8px max(12px, 6vw - 8px, (100vw - 1720px) / 2 - 8px);
   min-height: 76px;
 }
 .brand-name {
@@ -440,7 +441,7 @@ textarea {
 }
 .home-bottom,
 .volumes {
-  width: min(92%, 1720px);
+  width: min(88%, 1720px);
   margin-inline: auto;
 }
 .library-body {
@@ -480,7 +481,7 @@ textarea {
 }
 .home .scroll-art {
   min-height: clamp(360px, 43vh, 510px);
-  padding: 32px max(6%, (100% - 1720px)/2);
+  padding: 32px max(6vw, (100vw - 1720px) / 2);
 }
 .home .scroll-art img {
   width: 90%;
@@ -565,6 +566,13 @@ textarea {
 }
 .description {
   gap: 13px;
+}
+.current .description { min-width: 0; }
+.current .description .btn { min-height: 48px; }
+.home header .actions { gap: 12px; }
+.empty img {
+  max-width: 100%;
+  mask-image: radial-gradient(ellipse closest-side, black 56%, transparent);
 }
 .description h3 {
   font-size: clamp(21px, 1.6vw, 28px);
@@ -721,20 +729,74 @@ textarea {
   height: 100%;
   gap: 0;
 }
+.desk-tools .btn.return-button,
+.toolbar .btn.return-button,
+.btn.return-button {
+  border-radius: 999px;
+  padding-inline: 16px;
+  min-height: 44px;
+  white-space: nowrap;
+}
+.return-title,
+.toolbar .deck-name.return-title {
+  border-inline-start: 1px solid var(--border-strong);
+  padding-inline-start: 13px;
+  font: 600 18px/1.5 var(--font-serif);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.return-group {
+  column-gap: 13px;
+  flex-wrap: nowrap;
+  max-width: 100%;
+}
+.return-button { flex: none; }
+.toolbar strong.return-title {
+  max-width: min(24vw, 22em);
+}
+@media (max-width: 640px) {
+  .top-nav { padding-inline: 8px; }
+  .nav-links { gap: 2px; }
+  .nav-item { letter-spacing: normal; font-size: 16px; padding-inline: 6px; }
+}
 .desk-tools {
+  gap: 12px clamp(16px, 1.6vw, 36px);
   padding: 12px 2vw;
   background: var(--bg-paper);
   border-bottom: 1px solid var(--border-strong);
 }
+@media (min-width: 1900px) {
+  .desk-tools { padding-inline: max(2vw, (100% - 1880px) / 2); }
+  .desk.mode1 > section.pad, .desk.mode2 > section.pad {
+    padding-inline: clamp(44px, 6vw, 180px);
+  }
+}
 .desk-tools .btn {
   padding-inline: 8px;
+}
+.steps,
+.layout-options {
+  gap: 4px;
+}
+.layout-options {
+  padding: 3px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+}
+.layout-options .btn {
+  min-height: 38px;
+  font-size: 16px;
+}
+.save-group {
+  gap: 14px;
 }
 .steps .btn {
   font: 600 18px var(--font-serif);
 }
 .steps .btn:not(:last-child):after {
   content: '→';
-  margin-left: 20px;
+  margin-left: 4px;
   color: var(--ochre);
 }
 .steps .btn[aria-pressed='true'],
@@ -795,6 +857,42 @@ textarea {
 .terms h3 {
   margin-bottom: 12px;
 }
+.ruby-glossary {
+  display: grid;
+  grid-template-columns: max-content fit-content(32%) minmax(0, 1fr);
+  column-gap: clamp(16px, 1.5vw, 26px);
+  margin: 0;
+}
+.ruby-glossary > div {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  padding-block: 12px;
+  line-height: 1.7;
+  border-top: 1px solid var(--border-subtle);
+}
+.ruby-glossary dt { font: 600 var(--text-plain) var(--font-serif); }
+.ruby-glossary dd { margin: 0; overflow-wrap: anywhere; }
+.ruby-glossary [lang] { color: var(--accent); }
+.source-credit,
+.reference-body h3.source-credit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 500 var(--text-small)/1.65 var(--ui-font);
+  color: var(--accent);
+  margin-block: 4px 10px;
+}
+.source-credit svg { flex: none; }
+.reference-body .wash + article { margin-top: 16px; }
+.reference-body article + article {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 16px;
+}
+.reference-body article, .note-grid article, .description h3 {
+  overflow-wrap: anywhere;
+}
 .tabs {
   display: flex;
   justify-content: space-between;
@@ -803,10 +901,14 @@ textarea {
 }
 .tabs button {
   font-size: 16px;
-  padding: 3px;
+  padding: 6px;
+  min-height: 44px;
+  border-bottom: 2px solid transparent;
   color: var(--text-secondary);
 }
+.tabs button:hover { background: var(--bg-subtle); }
 .tabs button[aria-pressed='true'] {
+  border-color: currentColor;
   color: var(--accent);
   font-weight: 600;
 }
@@ -1057,7 +1159,7 @@ textarea {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 10px 13px;
   padding: 12px 1.4%;
   background: var(--bg-paper);
   border-bottom: 1px solid var(--border-strong);
@@ -1415,6 +1517,7 @@ textarea {
 .journal aside {
   width: clamp(260px, 16vw, 290px);
 }
+.journal nav small { font-variant-numeric: tabular-nums; }
 .journal nav .btn {
   width: 100%;
   justify-content: space-between;
@@ -1444,7 +1547,7 @@ textarea {
   margin-top: auto;
   border-top: 1px solid var(--border-subtle);
   padding-top: 10px;
-  gap: 2px;
+  gap: 8px;
 }
 .note-grid .btn {
   padding-inline: 7px;
@@ -1635,7 +1738,7 @@ textarea {
   font: 600 18px/1.4 var(--font-serif);
 }
 .chapter-row small {
-  font-size: 13px;
+  font-size: var(--text-small);
   color: var(--accent);
 }
 .chapter-row:hover {
@@ -1644,7 +1747,7 @@ textarea {
 .chapter-row[aria-current='page'] {
   color: var(--accent);
   background: var(--accent-soft);
-  box-shadow: inset 3px 0 var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .chapter-turn,
 .chapter-end {
@@ -1995,13 +2098,16 @@ textarea {
   position: absolute;
   left: 0;
   bottom: 0;
-  width: 1px;
+  width: 100px;
   height: 2px;
   background: var(--accent);
   transform-origin: left center;
   pointer-events: none;
 }
+.modal-panel { overscroll-behavior: contain; }
+.lookup:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
 button, summary, [role='button'] {
+  touch-action: manipulation;
   transition:
     transform var(--dur-press) var(--ease-out),
     background-color var(--transition-fast),
@@ -2091,7 +2197,7 @@ button, summary, [role='button'] {
 
 /* 纸面入场。仅在挂载时应用起始态，滚动和编辑不会重播。 */
 @media screen {
-  .home > header, .home-bottom, .volumes {
+  .home-bottom, .volumes {
     --enter-time: var(--dur-home);
     --enter-from: translateY(8px);
   }
@@ -2132,7 +2238,7 @@ button, summary, [role='button'] {
     @starting-style { opacity: 0; }
   }
   .app-main > :is(.reader, .journal, .hall, .translation),
-  .home > header, .home-bottom, .volumes,
+  .home-bottom, .volumes,
   .chapter-leaf, .companion-copy, .unfold, .more > div,
   .modal-backdrop:not([data-instant]) > .modal-panel, .drawer-panel,
   .toast-item, .slide[data-turn] {

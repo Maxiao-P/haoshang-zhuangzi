@@ -1303,7 +1303,7 @@ dependencies = [
 
 [[package]]
 name = "haoshang-zhuangzi"
-version = "0.3.1"
+version = "0.3.3"
 dependencies = [
  "aho-corasick",
  "base64 0.22.1",

@@ -1,7 +1,10 @@
+import { plainSource, commentarySource, scholarSource } from './sources';
 import { isPublicBlock, toPublicProjection } from './handoutExport';
 import skill from '../../src-tauri/src/agent/skill.md?raw';
 import type {
   AgentBridgeStatus,
+  Reference,
+  Source,
   Args,
   LessonDetail,
   LinkedBlock,
@@ -17,6 +20,8 @@ import type { Chapter, Commands, Note, Passage, Settings } from '../types/contra
 type Reading = {
   original: string;
   plain_translation: string;
+  commentary: string;
+  scholars: { author: string; text: string }[];
   annotations: Passage['builtin_annotations'];
 };
 const source: (Pick<Chapter, 'id' | 'title' | 'order_index'> & { passages: Reading[] })[] =
@@ -36,20 +41,30 @@ const ending = yang.pop()!;
 yang.at(-1)!.original += ending.original;
 yang.at(-1)!.plain_translation += ending.plain_translation;
 yang.at(-1)!.annotations.push(...ending.annotations);
-yang[2].original = yang[2].original.replace(/』$/, '');
+yang.at(-1)!.commentary += '\n' + ending.commentary;
+for (const part of ending.scholars) {
+  const match = yang.at(-1)!.scholars.find((s) => s.author === part.author)!;
+  match.text += '\n' + part.text;
+}
 yang[3].original = yang[3].original.replace(/^『……|』$/g, '');
 yang.splice(4, 0, {
   original:
-    '虽然，每至于族，吾见其难为，怵然为戒，视为止，行为迟。动刀甚微，謋然已解，如土委地。提刀而立，为之四顾，为之踌躇满志，善刀而藏之。』',
+    '虽然，每至于族，吾见其难为，怵然为戒，视为止，行为迟。动刀甚微，謋然已解，如土委地。提刀而立，为之四顾，为之踌躇满志，善刀而藏之。',
   plain_translation:
     '即便如此，每逢筋骨交错的地方，我看出下刀不易，就警觉起来，目光停在那里，动作也慢下来。刀只轻轻一动，骨肉便豁然分开，像泥土一样散落在地。我提刀站定，环顾四周，心满意足，擦好刀收了起来。',
+  commentary:
+    '前文说游刃有余，这里却用一个「虽然」转折。庖丁并没有因熟练而轻忽眼前的难处。看定、放慢、轻动，到最后收刀，写出了他如何把握进退。',
+  scholars: [],
   annotations: [{ term: '怵然', text: '警惕戒慎的样子。' }],
 });
 yang.splice(6, 0, {
   original:
-    '公文轩见右师而惊曰：‘是何人也？恶乎介也？天与，其人与？’曰：‘天也，非人也。天之生是使独也，人之貌有与也。以是知其天也，非人也。’',
+    '公文轩见右师而惊曰：『是何人也？恶乎介也？天与，其人与？』曰：『天也，非人也。天之生是使独也，人之貌有与也。以是知其天也，非人也。』',
   plain_translation:
     '公文轩见到右师，惊讶地说：「这是什么人呀？怎么只有一只脚？是天生的，还是人为的？」回答说：「是天，不是人。天生他就让他独足，常人的形体则是双足相配。由此知道这是天的安排，不是人的作为。」',
+  commentary:
+    '公文轩从形貌的差异追问缘由，答话却把目光引向人所不能自主的遭际。读到这里，可以留意自己见到他人身体有异时，那一瞬间的惊讶。',
+  scholars: [],
   annotations: [{ term: '右师', text: '官名，此处代指担任这一官职的人。' }],
 });
 
@@ -74,7 +89,7 @@ const passages: Passage[] = source.flatMap((c) =>
       builtin_plain: r.plain_translation,
       builtin_annotations: r.annotations,
       content_traditional: '',
-      ruby_items: terms.filter((t) => r.original.includes(t.term)),
+      ruby_items: terms.filter((t) => r.original.includes(t.term === '儵' ? '儵鱼' : t.term)),
       annotations: [],
       interpretation: null,
       reference_count: 0,
@@ -98,6 +113,8 @@ const settings: Settings = {
   ...JSON.parse(localStorage.getItem(key) ?? '{}'),
 };
 let notes: Note[] = [];
+const books: Source[] = [];
+const excerpts = new Map<string, Reference>();
 function withSource(n: Note): Note {
   const p = passages.find((item) => item.id === n.passage_id);
   return {
@@ -109,7 +126,9 @@ function withSource(n: Note): Note {
   };
 }
 function matchesNote(n: Note, q: string) {
-  return [n.title, n.content, ...n.tags, n.chapter_title, n.section_title].some((s) => s?.includes(q));
+  return [n.title, n.content, ...n.tags, n.chapter_title, n.section_title].some((s) =>
+    s?.includes(q),
+  );
 }
 
 const now = () => new Date().toISOString();
@@ -219,7 +238,10 @@ function changed(d: LessonDetail, action: 'created' | 'updated' | 'archived' = '
   );
   return structuredClone(d);
 }
-export function previewCommand(command: keyof Commands, args: Record<string, unknown> = {}): unknown {
+export function previewCommand(
+  command: keyof Commands,
+  args: Record<string, unknown> = {},
+): unknown {
   const chapterId = args.chapterId ?? settings.last_chapter_id;
   const chapter = chapters.find((c) => c.id === chapterId);
   const parts = passages.filter((p) => p.chapter_id === chapterId);
@@ -228,7 +250,7 @@ export function previewCommand(command: keyof Commands, args: Record<string, unk
     .sort((a, b) => b.lesson.completed_at!.localeCompare(a.lesson.completed_at!))[0];
   switch (command) {
     case 'get_app_version':
-      return '0.3.2';
+      return '0.3.3';
     case 'get_agent_bridge_status':
       return structuredClone(bridge);
     case 'configure_agent_bridge': {
@@ -304,7 +326,8 @@ export function previewCommand(command: keyof Commands, args: Record<string, unk
     case 'upsert_lesson_block': {
       const input = args.input as Args<'upsert_lesson_block'>['input'];
       const d = get(input.lesson_id, true);
-      const b = d.blocks.find((b) => b.id === input.id) ?? page(input.lesson_id, d.blocks.length + 1);
+      const b =
+        d.blocks.find((b) => b.id === input.id) ?? page(input.lesson_id, d.blocks.length + 1);
       if (!d.blocks.includes(b)) d.blocks.push(b);
       Object.assign(b, {
         ...input,
@@ -375,7 +398,10 @@ export function previewCommand(command: keyof Commands, args: Record<string, unk
       return {
         passages: passages
           .filter((p) => p.original.includes(q))
-          .map((p) => ({ ...p, chapter_title: chapters.find((c) => c.id === p.chapter_id)?.title })),
+          .map((p) => ({
+            ...p,
+            chapter_title: chapters.find((c) => c.id === p.chapter_id)?.title,
+          })),
         notes: notes.map(withSource).filter((n) => matchesNote(n, q)),
         interpretations: [],
         lessons: library.map((d) => d.lesson).filter((l) => l.title.includes(q)),
@@ -394,15 +420,74 @@ export function previewCommand(command: keyof Commands, args: Record<string, unk
       return { ...settings };
     case 'list_chapters':
       return chapters;
+    case 'create_reference_source': {
+      const { author, bookTitle, sourceType } = args as Args<'create_reference_source'>;
+      const book = {
+        id: crypto.randomUUID(),
+        author,
+        book_title: bookTitle,
+        source_type: sourceType,
+      };
+      books.push(book);
+      return book;
+    }
+    case 'upsert_reference_entry': {
+      const input = args.input as Args<'upsert_reference_entry'>['input'];
+      const book = books.find((item) => item.id === input.source_id);
+      if (!book) throw new Error('找不到书目');
+      const entry = {
+        ...book,
+        page_ref: '',
+        key_points: '',
+        ...input,
+        id: input.id ?? crypto.randomUUID(),
+      };
+      excerpts.set(entry.id, entry);
+      return entry;
+    }
+    case 'update_reference_key_points': {
+      const entry = excerpts.get(String(args.entryId));
+      if (!entry) throw new Error('找不到书摘');
+      entry.key_points = String(args.keyPoints);
+      return null;
+    }
     case 'get_passage_studio': {
       const passage = passages.find((p) => p.id === args.passageId);
       if (!passage) throw new Error('找不到小节');
+      const r = source.find((c) => c.id === passage.chapter_id)!.passages[passage.order_index - 1];
       return {
         passage,
         interpretation: passage.interpretation,
-        builtin_references: [],
-        reference_sources: [],
-        reference_entries: [],
+        builtin_references: [
+          {
+            kind: 'plain' as const,
+            source_title: plainSource,
+            content: r.plain_translation,
+            author: '',
+          },
+          {
+            kind: 'commentary' as const,
+            source_title: commentarySource,
+            content: r.commentary,
+            author: '',
+          },
+          ...r.scholars.map(({ author, text }) => ({
+            kind: 'scholar_translation' as const,
+            source_title: scholarSource(author),
+            author,
+            content: text,
+          })),
+        ].map((entry, index) => ({
+          ...entry,
+          id: passage.id + '_' + (index < 2 ? entry.kind : 'scholar_' + (index - 2)),
+          passage_id: passage.id,
+          annotations: index < 2 ? r.annotations : [],
+          export_allowed: false,
+          ai_allowed: index < 2,
+          order_index: index + 1,
+        })),
+        reference_sources: [...books],
+        reference_entries: [...excerpts.values()].filter((item) => item.passage_id === passage.id),
         versions: [],
         notes: notes.filter((n) => n.passage_id === passage.id).map(withSource),
       } satisfies Commands['get_passage_studio']['result'];
@@ -437,12 +522,14 @@ export function previewCommand(command: keyof Commands, args: Record<string, unk
     case 'list_notes': {
       const id = (args.filter as { passage_id?: string })?.passage_id;
       const filter = args.filter as Args<'list_notes'>['filter'];
-      return notes.map(withSource).filter(
-        (n) =>
-          (!id || n.passage_id === id) &&
-          (!filter?.in_weekly_basket || n.in_weekly_basket) &&
-          (!filter?.query || matchesNote(n, filter.query)),
-      );
+      return notes
+        .map(withSource)
+        .filter(
+          (n) =>
+            (!id || n.passage_id === id) &&
+            (!filter?.in_weekly_basket || n.in_weekly_basket) &&
+            (!filter?.query || matchesNote(n, filter.query)),
+        );
     }
     case 'upsert_note': {
       const input = args.input as Commands['upsert_note']['args']['input'];
@@ -461,7 +548,10 @@ export function previewCommand(command: keyof Commands, args: Record<string, unk
       notes = [note, ...notes.filter((n) => n.id !== note.id)];
       for (const p of passages) p.note_count = notes.filter((n) => n.passage_id === p.id).length;
       for (const c of chapters)
-        c.note_count = passages.reduce((sum, p) => sum + (p.chapter_id === c.id ? p.note_count : 0), 0);
+        c.note_count = passages.reduce(
+          (sum, p) => sum + (p.chapter_id === c.id ? p.note_count : 0),
+          0,
+        );
       return withSource(note);
     }
     case 'upsert_annotation': {

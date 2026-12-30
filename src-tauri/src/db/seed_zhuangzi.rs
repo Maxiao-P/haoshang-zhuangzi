@@ -56,6 +56,7 @@ fn ruby(s: &str) -> V {
         }
         let pinyin = parts.next().unwrap().replace('_', " ");
         let gloss = match term {
+            "儵" if !s.contains("儵鱼") => continue,
             "说" if !s.contains("往说之") => continue,
             "族" if s.contains("族庖") => "众、一般的",
             "介" if !s.contains("恶乎介") => continue,
@@ -80,11 +81,11 @@ fn corrected(p: &[Passage]) -> Vec<(&'static str, String)> {
     vec![
  ("吾生也有涯",p[0].original.clone()),
  ("庖丁解牛·解牛合乐",p[1].original.clone()),
- ("庖丁解牛·进乎技矣",p[2].original.trim_end_matches('』').to_owned()),
+ ("庖丁解牛·进乎技矣",p[2].original.clone()),
  ("庖丁解牛·游刃有余",p[3].original.trim_start_matches("『……").trim_end_matches('』').to_owned()),
- ("庖丁解牛·怵然为戒","虽然，每至于族，吾见其难为，怵然为戒，视为止，行为迟。动刀甚微，謋然已解，如土委地。提刀而立，为之四顾，为之踌躇满志，善刀而藏之。』".into()),
+ ("庖丁解牛·怵然为戒","虽然，每至于族，吾见其难为，怵然为戒，视为止，行为迟。动刀甚微，謋然已解，如土委地。提刀而立，为之四顾，为之踌躇满志，善刀而藏之。".into()),
  ("文惠君叹养生",p[4].original.clone()),
- ("公文轩见右师","公文轩见右师而惊曰：‘是何人也？恶乎介也？天与，其人与？’曰：‘天也，非人也。天之生是使独也，人之貌有与也。以是知其天也，非人也。’".into()),
+ ("公文轩见右师","公文轩见右师而惊曰：『是何人也？恶乎介也？天与，其人与？』曰：『天也，非人也。天之生是使独也，人之貌有与也。以是知其天也，非人也。』".into()),
  ("泽雉不蕲畜樊",p[5].original.clone()),
  ("老聃死与薪火相传",format!("{}{}",p[6].original,p[7].original))]
 }
@@ -179,8 +180,8 @@ fn seed_reading(c: &Connection, id: &str, reading: Reading) -> Result<()> {
     OR source_title!=excluded.source_title OR export_allowed!=0 OR ai_allowed!=excluded.ai_allowed")?;
     let notes = serde_json::to_string(&reading.annotations)?;
     for (order, kind, source, text) in [
-        (1, "plain", "濠上通俗白话", reading.plain_translation),
-        (2, "commentary", "逐字精注与章旨", reading.commentary),
+        (1, "plain", "濠上通俗白话（参考整理）", reading.plain_translation),
+        (2, "commentary", "濠上逐字精注与章旨", reading.commentary),
     ] {
         if text.trim().is_empty() {
             return Err(format!("{id} 缺少 {kind}").into());
@@ -197,12 +198,21 @@ fn seed_reading(c: &Connection, id: &str, reading: Reading) -> Result<()> {
             order
         ])?;
     }
+    // Remove retired slots as well as stale IDs from older imports.
+    c.execute(
+        "DELETE FROM builtin_references WHERE passage_id=? AND kind='scholar_translation'",
+        [id],
+    )?;
     for (i, s) in reading.scholars.into_iter().enumerate() {
         stmt.execute(params![
             format!("{id}_scholar_{i}"),
             id,
             "scholar_translation",
-            "学者译文",
+            match s.author.as_str() {
+                "陈鼓应" => "《庄子今注今译》",
+                "方勇" => "《庄子》译注（中华书局）",
+                _ => "学者译文",
+            },
             s.author,
             s.text,
             "[]",
@@ -242,7 +252,10 @@ pub fn seed(c: &Connection) -> Result<()> {
                 return Err(format!("{id} 原文不匹配").into());
             }
             c.execute(
-                "INSERT INTO passages VALUES(?,?,?,?,?, ?,?) ON CONFLICT(id) DO UPDATE SET ruby_json=excluded.ruby_json WHERE passages.ruby_json!=excluded.ruby_json",
+                "INSERT INTO passages VALUES(?,?,?,?,?, ?,?) ON CONFLICT(id) DO UPDATE SET ruby_json=excluded.ruby_json,
+                 original=excluded.original,content_traditional=excluded.content_traditional
+                 WHERE passages.ruby_json!=excluded.ruby_json OR passages.original!=excluded.original
+                 OR passages.content_traditional!=excluded.content_traditional",
                 params![
                     id,
                     ch.id,

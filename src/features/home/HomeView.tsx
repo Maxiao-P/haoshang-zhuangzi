@@ -65,7 +65,7 @@ export function HomeView() {
   return (
     <div className="home stack">
       <header className="scroll-art">
-        <img src={ART.haoshangHero} alt="濠上观鱼" />
+        <img fetchPriority="high" src={ART.haoshangHero} alt="濠上观鱼" />
         <div className="stack">
           <div className="eyebrow">{greeting()}</div>
           <h1>
@@ -92,7 +92,7 @@ export function HomeView() {
           {fresh && (
             <div className="row actions">
               {l && <B onClick={() => go({ page: 'slides', id: l.id })}>打开《庖丁解牛》示例课件</B>}
-              <B onClick={() => go({ page: 'lesson', importDeck: true })}>导入以前的 PPT</B>
+              <B kind="secondary" onClick={() => go({ page: 'lesson', importDeck: true })}>导入以前的 PPT</B>
             </div>
           )}
         </div>

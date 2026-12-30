@@ -30,6 +30,7 @@ export function NotesView({ id }: { id?: string }) {
         </B>
         <input
           className="input"
+          type="search"
           aria-label="筛选手记"
           placeholder="按关键词筛选手记"
           value={q}
@@ -37,7 +38,7 @@ export function NotesView({ id }: { id?: string }) {
         />
         <nav>
           {Object.entries(categories).map(([k, v]) => (
-            <B key={k} kind={k === type ? 'soft' : 'ghost'} onClick={() => choose(k)}>
+            <B key={k} aria-pressed={k === type} kind={k === type ? 'soft' : 'ghost'} onClick={() => choose(k)}>
               {v}
               <small>{matches(k).length}</small>
             </B>

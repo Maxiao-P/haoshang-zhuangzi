@@ -40,8 +40,8 @@ export function SettingsModal({ close }: { close: () => void }) {
 
   return (
     <Modal close={close} title="设置">
-      <h3>
-        软件版本与更新　
+      <h3 className="row">
+        软件版本与更新
         <span className="pill">v{currentVersion}</span>
         {updateResult?.status === 'available' && updateResult.latest_version && (
           <span className="pill pill-accent">新版本 v{updateResult.latest_version}</span>
@@ -125,8 +125,8 @@ export function SettingsModal({ close }: { close: () => void }) {
       <hr />
       <AgentPanel />
       <hr />
-      <h3>
-        AI 助教　
+      <h3 className="row">
+        AI 助教
         <span className="pill pill-accent">{s.ai_key_configured ? '已配置' : '未配置'}</span>
       </h3>
       <p>

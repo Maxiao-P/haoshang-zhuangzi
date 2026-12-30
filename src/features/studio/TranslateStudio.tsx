@@ -29,7 +29,10 @@ export function TranslateStudio({
   passageId: string;
   quote?: string;
 }) {
-  const { data, pending } = useLoad(() => callCommand('get_passage_studio', { passageId }), [passageId]);
+  const { data, pending } = useLoad(
+    () => callCommand('get_passage_studio', { passageId }),
+    [passageId],
+  );
   const chapters = useLoad(() => callCommand('list_chapters'));
   return data && data.passage.id === passageId ? (
     <Desk
@@ -170,12 +173,17 @@ function Desk({
   return (
     <div className="translation stack">
       <div className="row between desk-tools">
-        <div className="row">
-          <B icon={ArrowLeft} onClick={() => go({ page: 'reader', id: p.id, chapter: p.chapter_id })}>
+        <div className="row return-group">
+          <B
+            kind="secondary"
+            className="return-button"
+            icon={ArrowLeft}
+            onClick={() => go({ page: 'reader', id: p.id, chapter: p.chapter_id })}
+          >
             返回研读
           </B>
 
-          <span className="ochre">
+          <span className="ochre return-title">
             {name} · {p.section_title || '第 ' + p.order_index + ' 节'}
           </span>
         </div>
@@ -186,10 +194,11 @@ function Desk({
             </B>
           ))}
         </div>
-        <div className="row actions">
+        <div className="row layout-options">
           {['双栏专注', '宽屏三栏'].map((v, i) => (
             <B
               key={i}
+              aria-pressed={(mode === 3) === !!i}
               kind={(mode === 3) === !!i ? 'soft' : 'ghost'}
               onClick={() => switchMode(i ? 3 : 1)}
             >
@@ -197,7 +206,7 @@ function Desk({
             </B>
           ))}
         </div>
-        <div className="row">
+        <div className="row save-group">
           <B
             className="save"
             onClick={() => {
@@ -211,7 +220,9 @@ function Desk({
             icon={Plus}
             kind="secondary"
             onClick={() =>
-              basket(p.id, value.trim() || p.original, value.trim() ? 'insight' : 'quote').catch(fail)
+              basket(p.id, value.trim() || p.original, value.trim() ? 'insight' : 'quote').catch(
+                fail,
+              )
             }
           >
             放入备课篮
@@ -241,14 +252,17 @@ function Desk({
           ) : (
             <>
               {!!p.ruby_items.length && <h3>本段字词简释</h3>}
-              {p.ruby_items.map((r) => (
-                <div key={r.term}>
-                  <strong>
-                    {r.term}　{r.pinyin}
-                  </strong>
-                  　{r.gloss}
-                </div>
-              ))}
+              {!!p.ruby_items.length && (
+                <dl className="ruby-glossary">
+                  {p.ruby_items.map((r) => (
+                    <div key={r.term}>
+                      <dt>{r.term}</dt>
+                      <dd lang="zh-Latn">{r.pinyin}</dd>
+                      <dd>{r.gloss}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
             </>
           )}
         </section>
@@ -321,7 +335,8 @@ function Desk({
               {versions.map((v) => (
                 <article key={v.id} className="wash">
                   <strong>
-                    {new Date(v.created_at).toLocaleString()} · {origins[v.origin_type] ?? v.origin_type}
+                    {new Date(v.created_at).toLocaleString()} ·{' '}
+                    {origins[v.origin_type] ?? v.origin_type}
                   </strong>
                   <p>{v.change_note}</p>
                   <p className="prose">{v.content}</p>

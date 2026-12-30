@@ -1,3 +1,4 @@
+import { plainSource } from '../../lib/sources';
 import { useEffect, useState, useLayoutEffect, useRef } from 'react';
 import {
   BookOpen,
@@ -253,6 +254,7 @@ function Section({
       </div>
       {expanded && (
         <div className="unfold stack">
+          {p.builtin_plain && <div className="source-credit">译文来源 · {plainSource}</div>}
           <p className="zhuangzi-plain">{p.builtin_plain}</p>
           <Annotations items={p.builtin_annotations} />
           <div className="row">
@@ -584,6 +586,7 @@ function Companion({ chapterTitle, p, follow, setFollow, previous, next, locate 
           <h3 className="ochre" aria-live="polite">
             第 {p.order_index} 节 · {title(p)}
           </h3>
+          {p.builtin_plain && <div className="source-credit">译文来源 · {plainSource}</div>}
           <p className="zhuangzi-plain prose">{p.builtin_plain || '本段暂无白话'}</p>
           <div className="row actions">
             <B kind="soft" onClick={() => go({ page: 'studio', id: p.id })}>

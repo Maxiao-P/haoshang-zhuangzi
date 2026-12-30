@@ -50,13 +50,23 @@ function Timer() {
   );
 }
 export function PresenterView({ lessonId }: { lessonId: string }) {
-  const { data, pending } = useLoad(() => callCommand('get_lesson_detail', { lessonId }), [lessonId]);
+  const { data, pending } = useLoad(
+    () => callCommand('get_lesson_detail', { lessonId }),
+    [lessonId],
+  );
   const { go } = useNav();
   return data ? (
     <Stage {...data} />
   ) : (
     <>
-      <B onClick={() => go({ page: 'lesson' })}>返回课件讲堂</B>
+      <B
+        kind="secondary"
+        className="return-button"
+        icon={ArrowLeft}
+        onClick={() => go({ page: 'lesson' })}
+      >
+        返回课件讲堂
+      </B>
       {pending}
     </>
   );
@@ -160,9 +170,12 @@ function Stage({ lesson, blocks }: LessonDetail) {
   return (
     <div className="workspace">
       <header className="toolbar">
-        <B icon={ArrowLeft} onClick={leave}>
+        <B kind="secondary" className="return-button" icon={ArrowLeft} onClick={leave}>
           返回课件讲堂
         </B>
+        <strong className="return-title" title={lesson.title}>
+          {lesson.title}
+        </strong>
         <B
           kind="primary"
           icon={MonitorPlay}
@@ -194,7 +207,8 @@ function Stage({ lesson, blocks }: LessonDetail) {
               const anchor = blocks.findIndex((b) => b.id === current?.id);
               const retained = new Set(filtered.map((b) => b.id));
               const target =
-                blocks.slice(Math.max(0, anchor)).find((b) => retained.has(b.id)) ?? filtered.at(-1);
+                blocks.slice(Math.max(0, anchor)).find((b) => retained.has(b.id)) ??
+                filtered.at(-1);
               set(
                 Math.max(
                   0,
@@ -236,7 +250,11 @@ function Stage({ lesson, blocks }: LessonDetail) {
         </section>
         <aside className="stack">
           <h3>下一页</h3>
-          {next ? <SlideRenderer pageIndex={index} block={next} showRuby={show_ruby} /> : <p>本课结束</p>}
+          {next ? (
+            <SlideRenderer pageIndex={index} block={next} showRuby={show_ruby} />
+          ) : (
+            <p>本课结束</p>
+          )}
         </aside>
         <div className="memo">
           <strong>
