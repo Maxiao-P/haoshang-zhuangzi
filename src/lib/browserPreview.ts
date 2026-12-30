@@ -250,7 +250,7 @@ export function previewCommand(
     .sort((a, b) => b.lesson.completed_at!.localeCompare(a.lesson.completed_at!))[0];
   switch (command) {
     case 'get_app_version':
-      return '0.3.3';
+      return '0.3.4';
     case 'get_agent_bridge_status':
       return structuredClone(bridge);
     case 'configure_agent_bridge': {

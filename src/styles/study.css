@@ -2196,10 +2196,22 @@ button, summary, [role='button'] {
 .boat[aria-hidden='true'] { opacity: 0; }
 
 /* 纸面入场。仅在挂载时应用起始态，滚动和编辑不会重播。 */
+@media (min-width: 941px) {
+  .app-main:is(.page-reader, .page-notes, .page-studio, .page-slides, .page-present) {
+    overflow: hidden;
+  }
+}
+.app-main:is(.page-home, .page-lesson) {
+  scrollbar-gutter: stable;
+}
 @media screen {
+  .app-main > :is(.reader, .journal, .hall, .translation) {
+    --enter-from: none;
+    --enter-time: var(--dur-ui);
+  }
   .home-bottom, .volumes {
     --enter-time: var(--dur-home);
-    --enter-from: translateY(8px);
+    --enter-from: none;
   }
   .home-bottom { --enter-delay: var(--delay-middle); }
   .volumes { --enter-delay: var(--delay-shelf); }
