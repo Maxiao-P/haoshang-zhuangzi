@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Save } from 'lucide-react';
-import { B, Modal, noteTypes, toast, useTask, type Draft } from '../lib/ui';
+import { BookOpen, Save } from 'lucide-react';
+import { B, Modal, formatNoteSource, noteTypes, toast, useTask, type Draft } from '../lib/ui';
 import { callCommand } from '../lib/tauriApi';
 import type { Note } from '../types/contracts';
 export function NoteForm({
   note,
   passage,
+  source = note && formatNoteSource(note),
   text = '',
   inline = false,
   cacheKey,
@@ -84,6 +85,12 @@ export function NoteForm({
         });
       }}
     >
+      {source && (
+        <div className="note-source">
+          <BookOpen size={17} aria-hidden />
+          出自 · {source}
+        </div>
+      )}
       <div className="row">
         {Object.entries(noteTypes)
           .filter(([k]) => !inline || !['quote', 'fable'].includes(k))

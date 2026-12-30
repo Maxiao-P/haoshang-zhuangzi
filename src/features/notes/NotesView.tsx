@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { PenLine, Plus, BookOpen, Trash2, ShoppingBasket } from 'lucide-react';
-import { B, useNav, noteTypes, useLoad, toast, fail } from '../../lib/ui';
+import { B, useNav, formatNoteSource, noteTypes, useLoad, toast, fail } from '../../lib/ui';
 import { callCommand } from '../../lib/tauriApi';
 import { ART } from '../../assets/art/manifest';
 export function NotesView({ id }: { id?: string }) {
@@ -92,13 +92,19 @@ export function NotesView({ id }: { id?: string }) {
                       </strong>
                       {new Date(n.updated_at).toLocaleTimeString()}
                     </div>
+                    {n.passage_id && (
+                      <B
+                        className="note-source"
+                        icon={BookOpen}
+                        onClick={() =>
+                          go({ page: 'reader', chapter: n.chapter_id ?? undefined, id: n.passage_id! })
+                        }
+                      >
+                        {formatNoteSource(n) ? '出自 · ' + formatNoteSource(n) : '回到原文'}
+                      </B>
+                    )}
                     <div className="prose zhuangzi-plain">{n.content}</div>
                     <div className="row">
-                      {n.passage_id && (
-                        <B icon={BookOpen} onClick={() => go({ page: 'reader', id: n.passage_id! })}>
-                          关联原文
-                        </B>
-                      )}
                       <B
                         kind="soft"
                         icon={ShoppingBasket}

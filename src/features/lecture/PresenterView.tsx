@@ -6,7 +6,7 @@ import { isPublicBlock, toPublicProjection } from '../../lib/handoutExport';
 import { callCommand } from '../../lib/tauriApi';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { SlideRenderer } from './SlideRenderer';
-import { Waiting } from './AudienceWindow';
+import { Projection } from './AudienceWindow';
 import type { LessonDetail, LivePresentationState } from '../../types/contracts';
 function Timer() {
   const [elapsed, set] = useState(0),
@@ -232,15 +232,11 @@ function Stage({ lesson, blocks }: LessonDetail) {
               </B>
             </div>
           </div>
-          {state.is_masked ? (
-            <Waiting title={lesson.title} />
-          ) : (
-            <SlideRenderer block={visible[pos]} showRuby={show_ruby} />
-          )}
+          <Projection state={state} />
         </section>
         <aside className="stack">
           <h3>下一页</h3>
-          {next ? <SlideRenderer block={next} showRuby={show_ruby} /> : <p>本课结束</p>}
+          {next ? <SlideRenderer pageIndex={index} block={next} showRuby={show_ruby} /> : <p>本课结束</p>}
         </aside>
         <div className="memo">
           <strong>

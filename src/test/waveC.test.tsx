@@ -1,3 +1,4 @@
+import { Materials } from '../features/lecture/Materials';
 import { HomeView } from '../features/home/HomeView';
 import { SlideStudioView } from '../features/lecture/SlideStudioView';
 import type { LessonDetail, LessonPreview } from '../types/contracts';
@@ -102,6 +103,26 @@ it('更新等待所有写入，失败阻止重启，注销后可重试', async (
   }
   await useUpdateStore.getState().installAndRestart();
   expect(invoke).toHaveBeenCalledWith('install_app_update_and_restart', undefined);
+});
+
+it('近日手记和备课篮显示简短出处，插入素材仍只使用正文', async () => {
+  invoke.mockImplementation(async (cmd, args) => previewCommand(cmd, args));
+  previewCommand('upsert_note', {
+    input: {
+      passage_id: 'ch_01_p002',
+      note_type: 'insight',
+      content: '观风',
+      in_weekly_basket: true,
+    },
+  });
+  const home = render(<HomeView />);
+  expect(await screen.findByText(/逍遥游 · 第2节/)).toBeVisible();
+  home.unmount();
+  const insert = vi.fn();
+  render(<Materials close={vi.fn()} insert={insert} />);
+  expect(await screen.findByText(/逍遥游 · 第2节/)).toBeVisible();
+  fireEvent.click(screen.getByText('放到幻灯片'));
+  expect(insert).toHaveBeenCalledWith('观风', false, undefined);
 });
 
 it('今日书房收到外部更新后重取封面，不逐课读取详情', async () => {

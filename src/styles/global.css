@@ -53,11 +53,6 @@ select:focus-visible {
   border-radius: var(--radius-md);
   font-size: var(--text-ui);
   font-weight: 500;
-  transition:
-    background-color var(--transition-fast),
-    border-color var(--transition-fast),
-    color var(--transition-fast),
-    opacity var(--transition-fast);
   white-space: nowrap;
 }
 
@@ -212,7 +207,6 @@ select:focus-visible {
   font-size: var(--text-ui);
   font-weight: 500;
   color: var(--text-secondary);
-  transition: all var(--transition-fast);
 }
 
 .nav-item:hover {
@@ -399,9 +393,7 @@ select:focus-visible {
   position: fixed;
   right: 24px;
   bottom: 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  width: min(420px, calc(100vw - 48px));
   z-index: 100;
 }
 

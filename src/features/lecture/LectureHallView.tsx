@@ -188,16 +188,18 @@ export function LectureHallView({ route }: { route?: Route }) {
           {list?.map((a) => (
             <article key={a.id}>
               <button className="shelf-cover" onClick={() => pick(a.id)}>
-                {'file_type' in a ? (
-                  <div
-                    className="book"
-                    style={{ backgroundImage: 'url(' + chapterArt(a.chapter_id) + ')' }}
-                  >
-                    <span>{a.title}</span>
-                  </div>
-                ) : (
-                  <Cover lesson={a} />
-                )}
+                <div className="cover-frame">
+                  {'file_type' in a ? (
+                    <div
+                      className="book"
+                      style={{ backgroundImage: 'url(' + chapterArt(a.chapter_id) + ')' }}
+                    >
+                      <span>{a.title}</span>
+                    </div>
+                  ) : (
+                    <Cover lesson={a} />
+                  )}
+                </div>
                 <h3>
                   {!('file_type' in a) && <i className="seal">已讲</i>} {a.title}
                 </h3>

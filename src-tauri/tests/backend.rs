@@ -13,6 +13,36 @@ fn fixture() -> (tempfile::TempDir, Connection) {
     (dir, c)
 }
 #[test]
+fn note_sources_follow_passages() -> Result<()> {
+    let (_dir, c) = fixture();
+    let pid = "ch_01_p002";
+    let saved = upsert_note(
+        &c,
+        from_value(json!({"passage_id":pid,"note_type":"insight","content":"云与风"}))?,
+    )?;
+    let check = |note: &Value| {
+        assert_eq!(note["id"], saved["id"]);
+        assert_eq!(note["chapter_id"], "ch_01");
+        assert_eq!(note["chapter_title"], "逍遥游");
+        assert_eq!(note["passage_order_index"], 2);
+        assert_eq!(note["section_title"], "《齐谐》志怪");
+    };
+    check(&saved);
+    check(&get_home_summary(&c)?["recent_notes"][0]);
+    check(&get_passage_studio(&c, pid.into())?["notes"][0]);
+    for q in ["逍遥游", "齐谐"] {
+        let filter = from_value(json!({"query":q}))?;
+        check(&list_notes(&c, Some(filter))?[0]);
+        check(&global_search(&c, q.into())?["notes"][0]);
+    }
+    update_passage_section_title(&c, pid.into(), "新题".into())?;
+    assert_eq!(global_search(&c, "新题".into())?["notes"][0]["section_title"], "新题");
+    let free = upsert_note(&c, from_value(json!({"note_type":"insight","content":"散记"}))?)?;
+    assert!(free["chapter_id"].is_null());
+    Ok(())
+}
+
+#[test]
 fn seed_and_resume() -> Result<()> {
     let (dir, c) = fixture();
     assert_eq!(

@@ -4,14 +4,32 @@ import { isPublicBlock } from '../../lib/handoutExport';
 import type { LivePresentationState } from '../../types/contracts';
 import { ART } from '../../assets/art/manifest';
 import { SlideRenderer } from './SlideRenderer';
-export function Waiting({ title }: { title?: string }) {
+export function Projection({ state }: { state?: LivePresentationState }) {
+  const current = state?.visible_blocks[state.current_index];
+  const show = state && !state.is_masked && current && isPublicBlock(current) &&
+    (!state.compact_20min || current.priority === 'must');
   return (
-    <div className="boat" style={{ backgroundImage: 'url(' + ART.waitingBoat + ')' }}>
-      <h1>{title || '庄子'}</h1>
-      <p>濠上 · 静候开讲</p>
+    <div className="projection">
+      {show && (
+        <SlideRenderer
+          pageIndex={state.current_index}
+          block={current}
+          showRuby={state.show_ruby}
+          scale={state.font_scale || 1}
+        />
+      )}
+      <div
+        className="boat"
+        aria-hidden={!!show}
+        style={{ backgroundImage: 'url(' + ART.waitingBoat + ')' }}
+      >
+        <h1>{state?.lesson_title || '庄子'}</h1>
+        <p>濠上 · 静候开讲</p>
+      </div>
     </div>
   );
 }
+
 export function AudienceWindow() {
   const [state, set] = useState<LivePresentationState>();
   useEffect(() => {
@@ -44,16 +62,9 @@ export function AudienceWindow() {
       stop?.();
     };
   }, []);
-  const valid = (b: LivePresentationState['visible_blocks'][number]) =>
-    isPublicBlock(b) && (!state?.compact_20min || b.priority === 'must');
-  const current = state?.visible_blocks[state.current_index];
   return (
     <main className="shared">
-      {!state || state.is_masked || !current || !valid(current) ? (
-        <Waiting title={state?.lesson_title} />
-      ) : (
-        <SlideRenderer block={current} showRuby={state.show_ruby} scale={state.font_scale || 1} />
-      )}
+      <Projection state={state} />
     </main>
   );
 }

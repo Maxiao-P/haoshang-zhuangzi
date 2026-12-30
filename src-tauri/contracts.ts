@@ -4,7 +4,7 @@
  */
 export type Id = string
 export type Ruby = {term:string; pinyin:string; gloss:string}
-export type Chapter = {id:Id; order_index:number; title:string; division:string; passage_count:number; interpretation_count:number; annotation_count:number}
+export type Chapter = {id:Id; order_index:number; title:string; division:string; passage_count:number; interpretation_count:number; annotation_count:number; note_count?:number}
 export type Anchor = {selected_text:string; prefix_text:string; suffix_text:string; start_offset:number; end_offset:number} // JS UTF-16 [start,end)
 export type Annotation = Anchor & {id:Id; passage_id:Id; mark_type:'favorite'|'unclear'|'to_share'}
 export type Resolution = {status:'exact'|'recovered'|'needs_confirmation';start_offset:number|null;end_offset:number|null}
@@ -17,7 +17,7 @@ export type Passage = PassageSummary & {builtin_plain:string;builtin_annotations
 export type Source = {id:Id; author:string; book_title:string; source_type:string}
 export type Entry = {id:Id; passage_id:Id; source_id:Id; content:string; key_points:string; page_ref:string}
 export type Reference = Entry & Omit<Source,'id'>
-export type Note = {id:Id; passage_id:Id|null; annotation_id:Id|null; note_type:string; title:string; content:string; tags:string[]; in_weekly_basket:boolean; created_at:string; updated_at:string}
+export type Note = {chapter_id?:Id|null; chapter_title?:string|null; passage_order_index?:number|null; section_title?:string|null; id:Id; passage_id:Id|null; annotation_id:Id|null; note_type:string; title:string; content:string; tags:string[]; in_weekly_basket:boolean; created_at:string; updated_at:string}
 export type Lesson = {revision?:number; source?:'user'|'agent'; id:Id; title:string; core_takeaway:string; template:'fable'|'quote'|'life_topic'|'blank'; lesson_date:string; status:'draft'|'preparing'|'completed'; created_at:string;updated_at:string;completed_at:string|null;reflection_resonance:string;reflection_unclear:string;reflection_next:string}
 export type ExternalDeck = {id:Id;title:string;deck_date:string;file_type:'pptx'|'pdf';stored_rel_path:string;sha256:string;chapter_id:Id|null;summary:string;reflection_resonance:string;reflection_unclear:string;reflection_next:string;created_at:string;updated_at:string}
 export type SlideLayout = 'cover'|'original'|'plain'|'quote'|'story'|'compare'|'question'|'summary'
@@ -71,7 +71,7 @@ export interface Commands {
  update_reference_key_points:Call<{entryId:Id;keyPoints:string}>
  save_interpretation:Call<ByPassage & {content:string;originType:string;changeNote:string;isFinalized:boolean},Interpretation>
  list_notes:Call<{filter?:{passage_id?:Id;note_type?:string;in_weekly_basket?:boolean;query?:string;tag?:string}},Note[]>
- upsert_note:Call<{input:Input<Omit<Note,'annotation_id'|'created_at'|'updated_at'>,'id'|'passage_id'|'title'|'tags'|'in_weekly_basket'>},Note>
+ upsert_note:Call<{input:Input<Omit<Note,'chapter_id'|'chapter_title'|'passage_order_index'|'section_title'|'annotation_id'|'created_at'|'updated_at'>,'id'|'passage_id'|'title'|'tags'|'in_weekly_basket'>},Note>
  delete_note:Call<ById>
  toggle_note_basket:Call<ById & {inWeeklyBasket:boolean}>
  global_search:Call<{query:string},Search>

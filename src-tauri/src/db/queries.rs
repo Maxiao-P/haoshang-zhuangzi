@@ -69,6 +69,7 @@ pub fn resolve_anchor_offset(text: &str, a: &Anchor) -> Resolution {
 }
 const CHAPTERS:&str="SELECT c.*,(SELECT count(*) FROM passages WHERE chapter_id=c.id) passage_count,
  (SELECT count(*) FROM interpretations i JOIN passages p ON p.id=i.passage_id WHERE p.chapter_id=c.id AND trim(i.content)<>'') interpretation_count,
+ (SELECT count(*) FROM notes n JOIN passages p ON p.id=n.passage_id WHERE p.chapter_id=c.id) note_count,
  (SELECT count(*) FROM annotations a JOIN passages p ON p.id=a.passage_id WHERE p.chapter_id=c.id) annotation_count FROM chapters c";
 pub fn list_chapters(c: &Connection) -> Result<Vec<V>> {
     rows(c, &format!("{CHAPTERS} ORDER BY order_index"), [])
@@ -244,19 +245,32 @@ pub struct NoteInput {
     #[serde(default)]
     pub in_weekly_basket: bool,
 }
-const NOTES:&str="SELECT id,passage_id,annotation_id,note_type,title,content,tags_json tags,in_weekly_basket,created_at,updated_at FROM notes";
+const NOTES: &str = "SELECT n.id, n.passage_id, n.annotation_id, n.note_type, n.title, n.content,
+    n.tags_json tags, n.in_weekly_basket, n.created_at, n.updated_at,
+    p.chapter_id, c.title chapter_title, p.order_index passage_order_index, p.section_title
+    FROM notes n
+    LEFT JOIN passages p ON p.id = n.passage_id
+    LEFT JOIN chapters c ON c.id = p.chapter_id";
 pub fn list_notes(c: &Connection, filter: Option<NoteFilter>) -> Result<Vec<V>> {
     let f = filter.unwrap_or_default();
-    let mut notes=rows(c,&format!("{NOTES} WHERE (?1 IS NULL OR passage_id=?1) AND (?2 IS NULL OR note_type=?2) AND (?3 IS NULL OR in_weekly_basket=?3) AND (?4 IS NULL OR EXISTS(SELECT 1 FROM json_each(tags_json) WHERE value=?4)) ORDER BY updated_at DESC,rowid DESC"),params![f.passage_id,f.note_type,f.in_weekly_basket,f.tag])?;
+    let mut notes = rows(
+        c,
+        &format!("{NOTES} WHERE (?1 IS NULL OR n.passage_id=?1)
+            AND (?2 IS NULL OR n.note_type=?2)
+            AND (?3 IS NULL OR n.in_weekly_basket=?3)
+            AND (?4 IS NULL OR EXISTS(SELECT 1 FROM json_each(n.tags_json) WHERE value=?4))
+            ORDER BY n.updated_at DESC,n.rowid DESC"),
+        params![f.passage_id, f.note_type, f.in_weekly_basket, f.tag],
+    )?;
     if let Some(q) = f.query {
-        retain_hits(&mut notes, &normalize(&q), &["title", "content", "tags"])
+        retain_hits(&mut notes, &normalize(&q), &["title", "content", "tags", "chapter_title", "section_title"])
     }
     Ok(notes)
 }
 pub fn upsert_note(c: &Connection, input: NoteInput) -> Result<V> {
     let id = input.id.unwrap_or_else(uid);
     c.execute("INSERT INTO notes VALUES(?,?,NULL,?,?,?,?,?,?8,?8) ON CONFLICT(id) DO UPDATE SET passage_id=excluded.passage_id,note_type=excluded.note_type,title=excluded.title,content=excluded.content,tags_json=excluded.tags_json,in_weekly_basket=excluded.in_weekly_basket,updated_at=excluded.updated_at",params![id,input.passage_id,input.note_type,input.title,input.content,json!(input.tags).to_string(),input.in_weekly_basket,now()])?;
-    one(c, &format!("{NOTES} WHERE id=?"), [id])
+    one(c, &format!("{NOTES} WHERE n.id=?"), [id])
 }
 pub fn delete_note(c: &Connection, id: String) -> Result<()> {
     changed(c.execute("DELETE FROM notes WHERE id=?", [id])?)
@@ -316,6 +330,6 @@ pub fn get_home_summary(c: &Connection) -> Result<V> {
     let passage=one(c,"SELECT id,chapter_id,order_index,section_title,original FROM passages WHERE chapter_id=? ORDER BY (id IS ? ) DESC,order_index LIMIT 1",params![chapter["id"].as_str(),s["last_passage_id"].as_str()])?;
     let lesson=rows(c,"SELECT * FROM lessons WHERE status!='completed' ORDER BY (date(lesson_date,'weekday 0')=date('now','localtime','weekday 0')) DESC,status='preparing' DESC,updated_at DESC LIMIT 1",[])?.pop();
     Ok(
-        json!({"last_chapter":chapter,"last_passage":passage,"current_lesson":lesson,"last_lesson_carryover":crate::commands::lesson::carryover(c)?,"recent_notes":rows(c,&format!("{NOTES} ORDER BY updated_at DESC,rowid DESC LIMIT 5"),[])?, "basket_count":c.query_row("SELECT count(*) FROM notes WHERE in_weekly_basket=1",[],|r|r.get::<_,i64>(0))?}),
+        json!({"last_chapter":chapter,"last_passage":passage,"current_lesson":lesson,"last_lesson_carryover":crate::commands::lesson::carryover(c)?,"recent_notes":rows(c,&format!("{NOTES} ORDER BY n.updated_at DESC,n.rowid DESC LIMIT 5"),[])?, "basket_count":c.query_row("SELECT count(*) FROM notes WHERE in_weekly_basket=1",[],|r|r.get::<_,i64>(0))?}),
     )
 }

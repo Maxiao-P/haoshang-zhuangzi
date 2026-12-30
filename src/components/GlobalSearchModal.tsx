@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Modal, useNav, fail, type Route } from '../lib/ui';
+import { Modal, useNav, formatNoteSource, fail, type Route } from '../lib/ui';
 import { callCommand } from '../lib/tauriApi';
 import type { Search } from '../types/contracts';
 export function GlobalSearchModal({ close }: { close: () => void }) {
@@ -33,7 +33,7 @@ export function GlobalSearchModal({ close }: { close: () => void }) {
     );
   }
   return (
-    <Modal title="搜索书房" close={close}>
+    <Modal instant title="搜索书房" close={close}>
       <input
         className="input"
         data-initial-focus
@@ -54,7 +54,12 @@ export function GlobalSearchModal({ close }: { close: () => void }) {
           <h3>我的白话 · {result.interpretations.length}</h3>
           {result.interpretations.map((i) => hit({ page: 'studio', id: i.passage_id }, i.content))}
           <h3>手记 · {result.notes.length}</h3>
-          {result.notes.map((n) => hit({ page: 'notes', id: n.id }, n.title + ' ' + n.content))}
+          {result.notes.map((n) =>
+            hit(
+              { page: 'notes', id: n.id },
+              [formatNoteSource(n), n.title, n.content].filter(Boolean).join(' '),
+            ),
+          )}
           <h3>课件讲堂 · {result.lessons.length}</h3>
           {result.lessons.map((l) =>
             hit(

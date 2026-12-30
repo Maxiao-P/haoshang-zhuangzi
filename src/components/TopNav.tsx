@@ -1,9 +1,35 @@
+import { useLayoutEffect, useRef } from 'react';
 import { Search, PenLine, Settings } from 'lucide-react';
 import { pages, useNav, B, type Page } from '../lib/ui';
 import { useUpdateStore } from '../stores/useUpdateStore';
 import { InkFishEmblem } from './InkFishEmblem';
 export function TopNav({ page }: { page: Page }) {
   const { go, open } = useNav();
+  const previousPage = useRef(page);
+  const links = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const nav = links.current!;
+    const active = nav.querySelector<HTMLElement>('.active');
+    const line = nav.querySelector<HTMLElement>('.nav-ink')!;
+    if (!active) return;
+    function measure() {
+      const { offsetLeft, offsetWidth, offsetTop, offsetHeight } = active!;
+      // Keep the baseline on the selected row when the links wrap.
+      line.style.bottom = nav.clientHeight - offsetTop - offsetHeight + 'px';
+      line.style.transform = 'translateX(' + offsetLeft + 'px) scaleX(' + offsetWidth + ')';
+    }
+    if (previousPage.current !== page) line.dataset.ready = 'true';
+    previousPage.current = page;
+    measure();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    observer?.observe(nav);
+    nav.querySelectorAll('button').forEach((button) => observer?.observe(button));
+    window.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [page]);
   const hasUpdate = useUpdateStore((s) => s.result?.status === 'available');
   return (
     <header className="top-nav">
@@ -11,7 +37,7 @@ export function TopNav({ page }: { page: Page }) {
         <InkFishEmblem />
         <span className="brand-name">濠上</span>
       </button>
-      <nav className="nav-links">
+      <nav ref={links} className="nav-links">
         {(Object.keys(pages) as (keyof typeof pages)[]).map((p) => (
           <button
             key={p}
@@ -26,6 +52,7 @@ export function TopNav({ page }: { page: Page }) {
             {pages[p]}
           </button>
         ))}
+        <span className="nav-ink" aria-hidden="true" />
       </nav>
       <div className="nav-actions">
         <B icon={Search} onClick={() => open('search')}>

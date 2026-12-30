@@ -342,7 +342,7 @@ function Editor({ detail }: { detail: LessonDetail }) {
                     : '私人页 · 仅讲师可见'}
                 </p>
               )}
-              <SlideRenderer block={b} editable onChange={change} showRuby={ruby} />
+              <SlideRenderer pageIndex={index} block={b} editable onChange={change} showRuby={ruby} />
               {parts && (
                 <div className="row wash ochre">
                   本页字数偏多，腾讯会议共享时学员可能看不清

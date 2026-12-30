@@ -117,6 +117,10 @@ export function App() {
   async function go(r: Route) {
     if (guard.current && !(await guard.current())) return;
     close();
+    if (route.page === 'reader' && r.page === 'reader') {
+      if (r.chapter || r.id) set(r);
+      return;
+    }
     set(r);
     enter((n) => n + 1);
     if (main.current) main.current.scrollTop = 0;

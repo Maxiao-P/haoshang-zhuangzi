@@ -34,7 +34,29 @@ export type Route = {
   quote?: string;
 };
 export type Overlay = 'reading' | 'settings' | 'search' | 'quick';
-export type Draft = { note?: Note; passage?: string; text?: string };
+export type Draft = { note?: Note; passage?: string; text?: string; source?: string };
+
+export function formatNoteSource(
+  note: Pick<Note, 'chapter_title' | 'passage_order_index' | 'section_title'>,
+  compact = false,
+) {
+  const { chapter_title: chapter, passage_order_index: order, section_title: title } = note;
+  const name = chapter ? (compact ? chapter : `《${chapter}》`) : '';
+  const section = order == null ? '' : `第${order}节`;
+  const label = [name, section].filter(Boolean).join(compact ? ' · ' : '· ');
+  return compact ? label : [label, title?.trim()].filter(Boolean).join(' ');
+}
+
+export function passageSource(
+  chapter: string | undefined,
+  p: { order_index: number; section_title: string },
+) {
+  return formatNoteSource({
+    chapter_title: chapter,
+    passage_order_index: p.order_index,
+    section_title: p.section_title,
+  });
+}
 type BeforeLeave = () => Promise<boolean>;
 export const Navigation = createContext({
   go: (_r: Route) => {},
@@ -82,11 +104,13 @@ export function Modal({
   close,
   children,
   drawer = false,
+  instant = false,
 }: {
   title: string;
   close: () => void;
   children: ReactNode;
   drawer?: boolean;
+  instant?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -99,6 +123,7 @@ export function Modal({
   return createPortal(
     <div
       className={style + '-backdrop'}
+      data-instant={instant || undefined}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) close();
       }}

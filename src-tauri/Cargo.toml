@@ -1,6 +1,6 @@
 [package]
 name = "haoshang-zhuangzi"
-version = "0.3.0"
+version = "0.3.1"
 description = "濠上 — 庄子研读与公益分享手记"
 authors = ["Haoshang Studio"]
 edition = "2021"
@@ -35,7 +35,7 @@ tauri-plugin-process = "2"
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
-tokio = { version = "1", features = ["rt","net","sync","time"] }
+tokio = { version = "1", features = ["rt", "net", "sync", "time"] }
 getrandom = "0.3"
 subtle = "2"
 url = "2"

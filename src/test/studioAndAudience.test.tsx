@@ -262,3 +262,29 @@ it('遮屏事件先到时，迟到的开讲状态不能揭开待机画面', asyn
   expect(screen.getByText(/静候开讲/)).toBeVisible();
   expect(screen.queryByText('鲲')).toBeNull();
 });
+
+it('学员翻页区分方向，遮屏保留扁舟图层并立即移除正文', async () => {
+  listen.mockResolvedValue(vi.fn());
+  invoke.mockResolvedValue(initial);
+  const { container } = render(<AudienceWindow />);
+  await screen.findByText('kūn');
+  const boat = container.querySelector('.boat');
+  const turn = () => container.querySelector('.slide')?.getAttribute('data-turn');
+  const visible_blocks = [block, { ...block, id: 'second', title: '第二页' }];
+  function sync(current_index: number, is_masked = false) {
+    const payload = { ...initial, visible_blocks, current_index, is_masked };
+    act(() => listen.mock.calls[0][1]({ payload }));
+  }
+  expect(turn()).toBe('first');
+  sync(1);
+  expect(turn()).toBe('forward');
+  sync(0);
+  expect(turn()).toBe('back');
+  sync(0, true);
+  expect(container.querySelector('.slide')).toBeNull();
+  expect(boat).toHaveAttribute('aria-hidden', 'false');
+  sync(1);
+  expect(container.querySelector('.boat')).toBe(boat);
+  expect(boat).toHaveAttribute('aria-hidden', 'true');
+  expect(turn()).toBe('first');
+});

@@ -98,6 +98,19 @@ const settings: Settings = {
   ...JSON.parse(localStorage.getItem(key) ?? '{}'),
 };
 let notes: Note[] = [];
+function withSource(n: Note): Note {
+  const p = passages.find((item) => item.id === n.passage_id);
+  return {
+    ...n,
+    chapter_id: p?.chapter_id ?? null,
+    chapter_title: chapters.find((c) => c.id === p?.chapter_id)?.title ?? null,
+    passage_order_index: p?.order_index ?? null,
+    section_title: p?.section_title ?? null,
+  };
+}
+function matchesNote(n: Note, q: string) {
+  return [n.title, n.content, ...n.tags, n.chapter_title, n.section_title].some((s) => s?.includes(q));
+}
 
 const now = () => new Date().toISOString();
 let bridge: AgentBridgeStatus = {
@@ -215,7 +228,7 @@ export function previewCommand(command: keyof Commands, args: Record<string, unk
     .sort((a, b) => b.lesson.completed_at!.localeCompare(a.lesson.completed_at!))[0];
   switch (command) {
     case 'get_app_version':
-      return '0.3.0';
+      return '0.3.1';
     case 'get_agent_bridge_status':
       return structuredClone(bridge);
     case 'configure_agent_bridge': {
@@ -363,7 +376,7 @@ export function previewCommand(command: keyof Commands, args: Record<string, unk
         passages: passages
           .filter((p) => p.original.includes(q))
           .map((p) => ({ ...p, chapter_title: chapters.find((c) => c.id === p.chapter_id)?.title })),
-        notes: notes.filter((n) => n.content.includes(q)),
+        notes: notes.map(withSource).filter((n) => matchesNote(n, q)),
         interpretations: [],
         lessons: library.map((d) => d.lesson).filter((l) => l.title.includes(q)),
       };
@@ -391,7 +404,7 @@ export function previewCommand(command: keyof Commands, args: Record<string, unk
         reference_sources: [],
         reference_entries: [],
         versions: [],
-        notes: notes.filter((n) => n.passage_id === passage.id),
+        notes: notes.filter((n) => n.passage_id === passage.id).map(withSource),
       } satisfies Commands['get_passage_studio']['result'];
     }
     case 'get_chapter_detail':
@@ -409,7 +422,7 @@ export function previewCommand(command: keyof Commands, args: Record<string, unk
       return {
         last_chapter: chapter,
         last_passage: parts.find((p) => p.id === settings.last_passage_id) ?? parts[0],
-        recent_notes: notes.slice(0, 5),
+        recent_notes: notes.slice(0, 5).map(withSource),
         current_lesson: library.find((d) => d.lesson.status !== 'completed')?.lesson ?? null,
         last_lesson_carryover: latest
           ? {
@@ -424,11 +437,11 @@ export function previewCommand(command: keyof Commands, args: Record<string, unk
     case 'list_notes': {
       const id = (args.filter as { passage_id?: string })?.passage_id;
       const filter = args.filter as Args<'list_notes'>['filter'];
-      return notes.filter(
+      return notes.map(withSource).filter(
         (n) =>
           (!id || n.passage_id === id) &&
           (!filter?.in_weekly_basket || n.in_weekly_basket) &&
-          (!filter?.query || (n.title + n.content).includes(filter.query)),
+          (!filter?.query || matchesNote(n, filter.query)),
       );
     }
     case 'upsert_note': {
@@ -447,7 +460,9 @@ export function previewCommand(command: keyof Commands, args: Record<string, unk
       };
       notes = [note, ...notes.filter((n) => n.id !== note.id)];
       for (const p of passages) p.note_count = notes.filter((n) => n.passage_id === p.id).length;
-      return note;
+      for (const c of chapters)
+        c.note_count = passages.reduce((sum, p) => sum + (p.chapter_id === c.id ? p.note_count : 0), 0);
+      return withSource(note);
     }
     case 'upsert_annotation': {
       const input = args.input as Commands['upsert_annotation']['args']['input'];

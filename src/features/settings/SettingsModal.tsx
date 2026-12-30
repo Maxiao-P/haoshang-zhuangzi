@@ -77,7 +77,7 @@ export function SettingsModal({ close }: { close: () => void }) {
                 <div
                   className="update-bar-fill"
                   style={{
-                    width: `${progress.percent ?? (progress.stage === 'installing' ? 100 : 18)}%`,
+                    transform: 'scaleX(' + (progress.percent ?? (progress.stage === 'installing' ? 100 : 18)) / 100 + ')',
                   }}
                 />
               </div>

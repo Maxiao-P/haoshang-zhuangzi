@@ -1,7 +1,17 @@
 import { registerPendingSave } from '../../lib/saveCoordinator';
 import { useState, useRef, useEffect } from 'react';
 import { ArrowLeft, Plus, BookOpen, History, Save, RotateCcw } from 'lucide-react';
-import { B, useNav, useLoad, basket, fail, noteTypes, toast, useBeforeLeave } from '../../lib/ui';
+import {
+  B,
+  useNav,
+  passageSource,
+  useLoad,
+  basket,
+  fail,
+  noteTypes,
+  toast,
+  useBeforeLeave,
+} from '../../lib/ui';
 import { callCommand } from '../../lib/tauriApi';
 import { useDraftSave } from '../../lib/useDraftSave';
 import { RubyPassageText } from '../../components/RubyPassageText';
@@ -329,7 +339,7 @@ function Desk({
             <hr />
             <h2>我的体会与生活案例</h2>
             <p>和今天的生活联系起来</p>
-            <NoteForm inline passage={p.id} saved={notes.reload} />
+            <NoteForm inline passage={p.id} source={passageSource(name, p)} saved={notes.reload} />
             {(notes.data ?? data.notes)
               .filter((n) => !n.tags.includes('化译要点'))
               .map((n) => (

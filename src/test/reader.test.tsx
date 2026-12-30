@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReaderView } from '../features/reader/ReaderView';
-import { ChapterGalleryModal } from '../features/reader/ChapterGalleryModal';
+import { App } from '../App';
 import { formatPassageTitle } from '../features/reader/useReadingAnchor';
 import { previewCommand } from '../lib/browserPreview';
 import type { Chapter, Commands, Note } from '../types/contracts';
@@ -10,7 +10,9 @@ const invoke = vi.hoisted(() => vi.fn());
 vi.mock('@tauri-apps/api/core', () => ({ invoke }));
 const chapters = previewCommand('list_chapters') as Chapter[];
 beforeEach(() => {
-  invoke.mockReset().mockImplementation(async (name: keyof Commands, args) => previewCommand(name, args));
+  invoke
+    .mockReset()
+    .mockImplementation(async (name: keyof Commands, args) => previewCommand(name, args));
 });
 afterEach(() => {
   window.getSelection()?.removeAllRanges();
@@ -26,7 +28,9 @@ describe('小节标题', () => {
     );
     for (const char of '《『“（、，') {
       expect(formatPassageTitle(' ', '甲乙丙丁' + char)).toBe('甲乙丙丁');
-      expect(formatPassageTitle('', '甲'.repeat(15) + char + '天地有大美')).not.toMatch(/[《『“（、，]$/);
+      expect(formatPassageTitle('', '甲'.repeat(15) + char + '天地有大美')).not.toMatch(
+        /[《『“（、，]$/,
+      );
     }
   });
 });
@@ -56,7 +60,7 @@ async function reader() {
   return { root, parts, active };
 }
 
-it('点击正文同步三处，选区、注音和内部操作不切段，菜单支持外点与 Escape', async () => {
+it('点击正文同步伴读，选区、注音和内部操作不切段，菜单支持外点与 Escape', async () => {
   const { parts, active } = await reader();
   const second = within(parts[1]);
   const menu = second.getByLabelText('更多操作');
@@ -78,7 +82,7 @@ it('点击正文同步三处，选区、注音和内部操作不切段，菜单�
   const panel = document.querySelector('.companion-body');
   fireEvent.click(text);
   expect(active()).toBe(2);
-  expect(document.querySelector('.toc [aria-current=true]')).toHaveTextContent('《齐谐》志怪');
+  expect(document.querySelector('.toc [aria-current=page]')).toHaveTextContent('逍遥游');
   expect(document.querySelector('.companion-body')).toBe(panel);
   expect(panel).toHaveTextContent('第 2 节 · 《齐谐》志怪');
   await waitFor(() =>
@@ -171,30 +175,89 @@ it('窄屏可开启伴读抽屉，Escape 或遮罩收起', async () => {
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-it('展卷完整渲染 33 幅画，按篇类筛选，搜索与简明目录共用结果', async () => {
-  const onSelect = vi.fn(),
-    onClose = vi.fn();
-  render(
-    <ChapterGalleryModal chapters={chapters} currentId="ch_01" onSelect={onSelect} onClose={onClose} />,
-  );
-  await screen.findAllByText(/手记 0/);
-  const entries = () => document.querySelectorAll('.gallery-entry');
-  expect(entries()).toHaveLength(33);
-  expect(new Set([...document.images].map((img) => img.src)).size).toBe(33);
+it('目录直接陈列三十三幅宋画，按篇类筛选', async () => {
+  await reader();
+  const nav = screen.getByLabelText('庄子三十三篇');
+  expect(screen.queryByText(/展卷/)).toBeNull();
+  expect(new Set(Array.from(nav.querySelectorAll('img'), (img) => img.src)).size).toBe(33);
+  for (const title of ['内篇 · 七卷', '外篇 · 十五卷', '杂篇 · 十一卷'])
+    expect(within(nav).getByText(title)).toBeVisible();
+  const filter = within(screen.getByLabelText('篇类'));
   for (const [name, count] of [
     ['内篇', 7],
     ['外篇', 15],
     ['杂篇', 11],
     ['全部', 33],
   ] as const) {
-    fireEvent.click(screen.getByText(name + '(' + count + ')'));
-    expect(entries()).toHaveLength(count);
+    fireEvent.click(filter.getByText(name));
+    expect(nav.querySelectorAll('button')).toHaveLength(count);
   }
-  fireEvent.change(screen.getByLabelText('搜索篇名'), { target: { value: '秋水' } });
-  expect(entries()).toHaveLength(1);
-  fireEvent.click(screen.getByText('简明目录'));
-  expect(document.images).toHaveLength(0);
-  fireEvent.click(screen.getByText('秋水'));
-  expect(onSelect).toHaveBeenCalledWith('ch_17');
-  expect(onClose).toHaveBeenCalledOnce();
+});
+
+async function enterReader() {
+  vi.stubGlobal('scrollTo', vi.fn());
+  previewCommand('update_reading_position', { chapterId: 'ch_01' });
+  render(<App />);
+  fireEvent.click(screen.getByText('研读庄子'));
+  return screen.findByLabelText('庄子三十三篇');
+}
+
+it('缓存翻篇保留目录、卷轴和伴读，慢请求不会覆盖新篇', async () => {
+  let release!: () => void;
+  const slow = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  invoke.mockImplementation(async (name: keyof Commands, args) => {
+    if (name === 'get_chapter_detail' && args.chapterId === 'ch_17') await slow;
+    return previewCommand(name, args);
+  });
+  const nav = await enterReader();
+  const panel = document.querySelector('.companion');
+  const roll = document.querySelector('.reading-roll')!;
+  const loads = (name: string) => invoke.mock.calls.filter(([cmd]) => cmd === name).length;
+  const count = loads('list_chapters');
+  fireEvent.click(screen.getByText('手动切换'));
+  nav.scrollTop = 36;
+  roll.scrollTop = 900;
+  fireEvent.click(screen.getByText('下一篇'));
+  expect(roll.querySelector('h1')).toHaveTextContent('齐物论');
+  expect(roll.scrollTop).toBe(0);
+  expect(nav.scrollTop).toBe(36);
+  expect(nav.querySelector('[aria-current=page]')).toHaveTextContent('齐物论');
+  fireEvent.click(within(nav).getByText('秋水'));
+  expect(roll.querySelector('h1')).toHaveTextContent('齐物论');
+  expect(screen.queryByText('正在翻开书页…')).toBeNull();
+  fireEvent.click(within(nav).getByText('逍遥游'));
+  await act(async () => release());
+  expect(roll.querySelector('h1')).toHaveTextContent('逍遥游');
+  expect(screen.getByLabelText('庄子三十三篇')).toBe(nav);
+  expect(document.querySelector('.companion')).toBe(panel);
+  expect(screen.getByText('手动切换')).toHaveAttribute('aria-pressed', 'true');
+  expect(loads('list_chapters')).toBe(count);
+  expect(
+    invoke.mock.calls.filter(([cmd, a]) => cmd === 'get_chapter_detail' && a.chapterId === 'ch_02'),
+  ).toHaveLength(1);
+});
+
+it('原节写感悟、编辑、搜索及从手记回到同一节', async () => {
+  await enterReader();
+  const label = '出自 · 《逍遥游》· 第2节 《齐谐》志怪';
+  fireEvent.click(screen.getAllByText('写下感悟')[1]);
+  expect(within(screen.getByRole('dialog')).getByText(label)).toBeVisible();
+  fireEvent.change(screen.getByLabelText('手记内容'), { target: { value: '水击三千里' } });
+  fireEvent.click(screen.getByText('保存手记'));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  fireEvent.click(screen.getByText('我的手记'));
+  await screen.findByText(label);
+  fireEvent.change(screen.getByLabelText('筛选手记'), { target: { value: '逍遥游' } });
+  expect(previewCommand('global_search', { query: '齐谐' })).toMatchObject({
+    notes: [{ chapter_id: 'ch_01', passage_order_index: 2 }],
+  });
+  fireEvent.click(screen.getByText('编辑'));
+  expect(within(screen.getByRole('dialog')).getByText(label)).toBeVisible();
+  fireEvent.click(screen.getByText('关闭'));
+  fireEvent.click(screen.getByText(label));
+  await screen.findByText('第 2 节 · 《齐谐》志怪');
+  expect(document.querySelector('.passage[data-active=true]')).toHaveAttribute('id', 'ch_01_p002');
+  expect(invoke.mock.calls.some(([cmd]) => cmd === 'get_passage_studio')).toBe(false);
 });

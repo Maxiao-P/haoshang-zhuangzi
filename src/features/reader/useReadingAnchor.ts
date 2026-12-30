@@ -54,15 +54,6 @@ export function useReadingAnchor(chapterId?: string, target?: string) {
     timer.current = window.setTimeout(finishJump, 250);
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     section.scrollIntoView?.({ behavior: instant || reduce ? 'instant' : 'smooth', block: 'start' });
-    if (!instant && !reduce)
-      section.animate?.(
-        [
-          { backgroundColor: 'var(--accent-soft)' },
-          { backgroundColor: 'var(--accent-soft)', offset: 0.55 },
-          {},
-        ],
-        { duration: 1100 },
-      );
   }
 
   useLayoutEffect(() => {

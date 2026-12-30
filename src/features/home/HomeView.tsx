@@ -1,7 +1,7 @@
 import { activeLessons, useLessonChanges } from '../lecture/useLessonChanges';
 import { ArrowRight, BookOpen, NotebookPen, ShoppingBasket } from 'lucide-react';
 import { ART, chapterArt } from '../../assets/art/manifest';
-import { B, useNav, useLoad, noteTypes } from '../../lib/ui';
+import { B, useNav, useLoad, formatNoteSource, noteTypes } from '../../lib/ui';
 import { callCommand, listLessonsWithPreview } from '../../lib/tauriApi';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { Current } from '../lecture/LectureHallView';
@@ -119,7 +119,9 @@ export function HomeView() {
             {data.recent_notes.slice(0, 2).map((n) => (
               <button key={n.id} className="line" onClick={() => go({ page: 'notes', id: n.id })}>
                 <small>
-                  {noteTypes[n.note_type]}　·　{new Date(n.updated_at).toLocaleDateString()}
+                  {noteTypes[n.note_type]}
+                  {n.chapter_title && ` · ${formatNoteSource(n, true)}`}　·　
+                  {new Date(n.updated_at).toLocaleDateString()}
                 </small>
                 <p>{n.title || n.content}</p>
               </button>

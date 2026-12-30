@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { PanelRightClose, Plus, LockKeyhole } from 'lucide-react';
-import { B, useLoad, noteTypes } from '../../lib/ui';
+import { B, useLoad, formatNoteSource, noteTypes } from '../../lib/ui';
 import { callCommand } from '../../lib/tauriApi';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import type { Passage } from '../../types/contracts';
@@ -21,7 +21,7 @@ export function Materials({
         await callCommand('list_notes', { filter: tab === 0 ? { in_weekly_basket: true } : {} })
       ).map((n) => ({
         text: n.content,
-        name: n.title || noteTypes[n.note_type],
+        name: [n.title || noteTypes[n.note_type], formatNoteSource(n, true)].filter(Boolean).join(' · '),
         personal: n.note_type === 'life_case',
         p: undefined as Passage | undefined,
       }));

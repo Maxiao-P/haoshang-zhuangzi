@@ -101,17 +101,25 @@ function Text({
 }
 export function SlideRenderer({
   block,
+  pageIndex,
   editable = false,
   onChange,
   scale = 1,
   showRuby = true,
 }: {
   block: Slide;
+  pageIndex?: number;
   editable?: boolean;
   scale?: number;
   showRuby?: boolean;
   onChange?: (patch: Partial<Pick<Slide, Field>>) => void;
 }) {
+  // Text measures itself in a child layout effect. Set direction before that first style flush.
+  const [turn, setTurn] = useState({ index: pageIndex, direction: 'first' });
+  if (turn.index !== pageIndex) {
+    const delta = (pageIndex ?? 0) - (turn.index ?? 0);
+    setTurn({ index: pageIndex, direction: delta > 0 ? 'forward' : 'back' });
+  }
   const body = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = body.current!;
@@ -142,9 +150,11 @@ export function SlideRenderer({
       observer.disconnect();
       document.fonts?.removeEventListener('loadingdone', fit);
     };
-  }, [block, scale, showRuby, editable]);
+  }, [block, scale, showRuby, editable, pageIndex]);
   return (
     <div
+      key={pageIndex === undefined ? undefined : block.id}
+      data-turn={pageIndex === undefined ? undefined : turn.direction}
       className={'slide ' + block.layout}
       style={{ backgroundImage: 'url(' + slideBgArt(block.bg_theme) + ')' }}
     >
