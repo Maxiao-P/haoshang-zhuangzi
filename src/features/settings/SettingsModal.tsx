@@ -1,3 +1,4 @@
+import { AgentPanel } from './AgentPanel';
 import { Archive, FolderOpen, Save, Plug, RefreshCw, Download } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { B, Modal, useTask, toast } from '../../lib/ui';
@@ -75,7 +76,9 @@ export function SettingsModal({ close }: { close: () => void }) {
               <div className="update-bar">
                 <div
                   className="update-bar-fill"
-                  style={{ width: `${progress.percent ?? (progress.stage === 'installing' ? 100 : 18)}%` }}
+                  style={{
+                    width: `${progress.percent ?? (progress.stage === 'installing' ? 100 : 18)}%`,
+                  }}
                 />
               </div>
               <small className="quiet">
@@ -118,6 +121,8 @@ export function SettingsModal({ close }: { close: () => void }) {
         </div>
       )}
 
+      <hr />
+      <AgentPanel />
       <hr />
       <h3>
         AI 助教　

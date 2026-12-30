@@ -18,7 +18,7 @@ export type Source = {id:Id; author:string; book_title:string; source_type:strin
 export type Entry = {id:Id; passage_id:Id; source_id:Id; content:string; key_points:string; page_ref:string}
 export type Reference = Entry & Omit<Source,'id'>
 export type Note = {id:Id; passage_id:Id|null; annotation_id:Id|null; note_type:string; title:string; content:string; tags:string[]; in_weekly_basket:boolean; created_at:string; updated_at:string}
-export type Lesson = {id:Id; title:string; core_takeaway:string; template:'fable'|'quote'|'life_topic'|'blank'; lesson_date:string; status:'draft'|'preparing'|'completed'; created_at:string;updated_at:string;completed_at:string|null;reflection_resonance:string;reflection_unclear:string;reflection_next:string}
+export type Lesson = {revision?:number; source?:'user'|'agent'; id:Id; title:string; core_takeaway:string; template:'fable'|'quote'|'life_topic'|'blank'; lesson_date:string; status:'draft'|'preparing'|'completed'; created_at:string;updated_at:string;completed_at:string|null;reflection_resonance:string;reflection_unclear:string;reflection_next:string}
 export type ExternalDeck = {id:Id;title:string;deck_date:string;file_type:'pptx'|'pdf';stored_rel_path:string;sha256:string;chapter_id:Id|null;summary:string;reflection_resonance:string;reflection_unclear:string;reflection_next:string;created_at:string;updated_at:string}
 export type SlideLayout = 'cover'|'original'|'plain'|'quote'|'story'|'compare'|'question'|'summary'
 export type BackgroundTheme = 'paper_plain'|'distant_hills'|'pine_branch'|'ink_fish'
@@ -43,7 +43,21 @@ type ByLesson = {lessonId:Id}
 type ByPassage = {passageId:Id}
 type Call<A,R=null> = {args:A;result:R}
 type Read<R> = Call<Record<string,never>,R>
+export type LessonPreview = Lesson & {revision:number;source:'user'|'agent';block_count:number;cover_block:Block|null}
+export type AgentBridgeScopes = {read_canon_and_templates:boolean;read_basket:boolean;read_my_interpretations:boolean;read_my_notes:boolean;write_new_drafts:boolean;update_existing_drafts:boolean}
+export type AgentBridgeStatus = {enabled:boolean;running:boolean;port:number|null;base_url:string|null;token:string|null;scopes:AgentBridgeScopes;recent_logs:{timestamp:string;method:string;path:string;status:number;summary:string}[];discovery_path:string}
+export type ExportSkillResult = {path:string;prompt_snippet:string}
+export type AuditedPublicLesson = {title:string;share_date:string;goal:string;blocks:PublicBlock[];hidden_count:number;blocked_matches:{block_index:number;title:string;source:string;fragment:string}[]}
+export const lessonChangedEvent = 'lesson:changed'
+export type LessonChanged = {action:'created'|'updated'|'archived';lessonId:Id;source:'user'|'agent';title:string}
 export interface Commands {
+ update_reading_position:Call<{chapterId:Id;passageId?:Id|null}>
+ list_lessons_with_preview:Read<LessonPreview[]>
+ archive_lesson_with_reflection:Call<ByLesson & {resonance?:string|null;unclear?:string|null;nextPlan?:string|null},LessonDetail>
+ get_audited_handout:Call<ByLesson,AuditedPublicLesson>
+ get_agent_bridge_status:Read<AgentBridgeStatus>
+ configure_agent_bridge:Call<{enabled:boolean;scopes:AgentBridgeScopes;rotateToken?:boolean},AgentBridgeStatus>
+ export_agent_skill_file:Call<{targetDir?:string},ExportSkillResult>
  get_home_summary:Read<Home>
  list_chapters:Read<Chapter[]>
  get_chapter_detail:Call<{chapterId:Id},{chapter:Chapter;passages:Passage[]}>
@@ -74,7 +88,7 @@ export interface Commands {
  delete_external_deck:Call<ById>
  open_external_deck_file:Call<ById>
  // Raw base64, without a data URL prefix. Optional single folder under 濠上课件.
- save_exported_file:Call<{subdir?:string;filename:string;bytesBase64:string},string>
+ save_exported_file:Call<{lessonId?:Id;compact20min?:boolean;subdir?:string;filename:string;bytesBase64:string},string>
  open_file_in_default_app:Call<{path:string}>
  delete_lesson:Call<ById>
  upsert_lesson_block:Call<{input:Input<Block,'layout'|'subtitle'|'bg_theme'|'speaker_notes'|'id'|'title'|'order_index'|'passage_id'|'note_id'>},Block>

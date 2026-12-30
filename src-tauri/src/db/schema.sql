@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS notes(
 CREATE TABLE IF NOT EXISTS lessons(
  id TEXT PRIMARY KEY,title TEXT NOT NULL,core_takeaway TEXT NOT NULL,lesson_date TEXT NOT NULL,
  template TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','preparing','completed')),
+ revision INTEGER NOT NULL DEFAULT 1, source TEXT NOT NULL DEFAULT 'user' CHECK(source IN ('user','agent')),
  snapshot_json TEXT,completed_at TEXT, reflection_resonance TEXT NOT NULL DEFAULT '',
  reflection_unclear TEXT NOT NULL DEFAULT '',reflection_next TEXT NOT NULL DEFAULT '',
  created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
@@ -62,3 +63,7 @@ CREATE TABLE IF NOT EXISTS external_decks(
  chapter_id TEXT REFERENCES chapters ON DELETE SET NULL, summary TEXT NOT NULL DEFAULT '',
  reflection_resonance TEXT NOT NULL DEFAULT '', reflection_unclear TEXT NOT NULL DEFAULT '',
  reflection_next TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+
+CREATE TRIGGER IF NOT EXISTS trg_lessons_no_delete_completed BEFORE DELETE ON lessons
+ WHEN OLD.status = 'completed' BEGIN SELECT RAISE(ABORT, '已归档课程快照不可直接删除'); END;
+CREATE TABLE IF NOT EXISTS app_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);

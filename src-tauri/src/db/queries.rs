@@ -104,12 +104,20 @@ pub fn get_chapter_detail(c: &Connection, chapter_id: String) -> Result<V> {
     for p in &mut ps {
         enrich(c, p)?;
     }
-    let last = settings(c)?;
-    if last["last_chapter_id"] != chapter_id {
-        setting(c, "last_passage_id", &V::Null)?
-    }
-    setting(c, "last_chapter_id", &json!(chapter_id))?;
     Ok(json!({"chapter":chapter,"passages":ps}))
+}
+pub fn update_reading_position(
+    c: &Connection,
+    chapter_id: String,
+    passage_id: Option<String>,
+) -> Result<()> {
+    one(
+        c,
+        "SELECT id FROM passages WHERE chapter_id=?1 AND (?2 IS NULL OR id=?2) LIMIT 1",
+        params![chapter_id, passage_id],
+    )?;
+    setting(c, "last_chapter_id", &json!(chapter_id))?;
+    setting(c, "last_passage_id", &json!(passage_id))
 }
 pub fn update_passage_section_title(
     c: &Connection,
@@ -148,8 +156,6 @@ const ENTRIES:&str="SELECT e.*,s.author,s.book_title,s.source_type FROM referenc
 pub fn get_passage_studio(c: &Connection, passage_id: String) -> Result<V> {
     let mut p = one(c, &format!("{PASSAGES} WHERE p.id=?"), [&passage_id])?;
     enrich(c, &mut p)?;
-    setting(c, "last_chapter_id", &p["chapter_id"])?;
-    setting(c, "last_passage_id", &json!(passage_id))?;
     Ok(json!({"passage":p,"interpretation":p["interpretation"],
  "builtin_references":rows(c,"SELECT id,passage_id,kind,source_title,author,content,annotations_json annotations,export_allowed,ai_allowed,order_index FROM builtin_references WHERE passage_id=? ORDER BY order_index",[&passage_id])?,
  "reference_sources":rows(c,"SELECT * FROM reference_sources ORDER BY rowid",[])?,

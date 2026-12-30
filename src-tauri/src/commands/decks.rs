@@ -204,22 +204,28 @@ fn export_type(p: &Path) -> Result<()> {
     Ok(())
 }
 // PowerPoint splits text across drawing runs. Check their joined text before persisting.
-fn check_pptx(bytes: &[u8]) -> Result<()> {
+fn check_pptx(bytes: &[u8], guard: Option<&crate::services::text_guard::Guard>) -> Result<()> {
     use quick_xml::{events::Event, Reader};
     use std::io::{Cursor, Read};
     if !bytes.starts_with(b"PK") {
+        if guard.is_some() {
+            return Err("课件格式无效".into());
+        }
         return check_local_only(&String::from_utf8_lossy(bytes));
     }
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes))?;
     let mut budget = 64 * 1024 * 1024u64;
     for i in 0..archive.len() {
         let file = archive.by_index(i)?;
-        if !file.name().starts_with("ppt/") || !file.name().ends_with(".xml") {
+        if !file.name().ends_with(".xml") && !file.name().ends_with(".rels") {
             continue;
         }
         let mut xml = Vec::new();
         let size = file.take(budget + 1).read_to_end(&mut xml)?;
         budget = budget.checked_sub(size as u64).ok_or("幻灯片文本过大")?;
+        if let Some(g) = guard {
+            g.check(std::str::from_utf8(&xml)?)?
+        }
         let mut reader = Reader::from_reader(xml.as_slice());
         let mut text = String::new();
         loop {
@@ -240,15 +246,30 @@ fn check_pptx(bytes: &[u8]) -> Result<()> {
             }
         }
         check_local_only(&text)?;
+        if let Some(g) = guard {
+            g.check(&text)?;
+        }
     }
     Ok(())
 }
 pub fn save_export(root: &Path, subdir: &str, filename: &str, encoded: &str) -> Result<PathBuf> {
+    save_checked(root, subdir, filename, encoded, None)
+}
+pub(super) fn save_checked(
+    root: &Path,
+    subdir: &str,
+    filename: &str,
+    encoded: &str,
+    guard: Option<&crate::services::text_guard::Guard>,
+) -> Result<PathBuf> {
     safe_name(filename)?;
+    if let Some(g) = guard {
+        g.check(filename)?;
+    }
     export_type(Path::new(filename))?;
     let bytes = decode(encoded)?;
     if extension(Path::new(filename)) == "pptx" {
-        check_pptx(&bytes)?;
+        check_pptx(&bytes, guard)?;
     }
     let mut dir = child_dir(root, "濠上课件")?;
     if !matches!(subdir, "" | "濠上课件") {

@@ -138,8 +138,8 @@ it('编辑画布与讲师备注独立保存，切页前完成写入', async () =
 });
 it('讲堂并列展示归档课件和导入文件，支持筛选', async () => {
   invoke.mockImplementation(async (k) =>
-    k === 'list_lessons'
-      ? [{ ...detail.lesson, status: 'completed' }]
+    k === 'list_lessons_with_preview'
+      ? [{ ...detail.lesson, status: 'completed', cover_block: base, block_count: 4 }]
       : k === 'list_external_decks'
         ? [{ id: 'pdf', title: '旧课本', file_type: 'pdf', deck_date: '2025-01-01' }]
         : detail,
@@ -213,4 +213,129 @@ it('拖入旧课件按二进制内容归档，不传本机文件路径', async (
       expect.objectContaining({ fileName: '旧书.pdf', title: '旧书', bytesBase64: 'JVBERg==' }),
     ),
   );
+});
+
+import { HandoutPreviewModal } from '../features/lecture/HandoutPreviewModal';
+import { useToastStore } from '../stores/useToastStore';
+import { flushAllPendingSaves } from '../lib/saveCoordinator';
+it('从本周卡片带复盘归档、承接计划，外部草稿实时入列且不逐课请求详情', async () => {
+  const preview = { ...detail.lesson, block_count: 4, cover_block: base };
+  let rows = [preview];
+  invoke.mockImplementation(async (cmd, args) => {
+    if (cmd === 'list_lessons_with_preview') return rows;
+    if (cmd === 'archive_lesson_with_reflection') {
+      rows = [{ ...preview, status: 'completed', reflection_next: args.nextPlan }];
+      return detail;
+    }
+    return [];
+  });
+  render(<LectureHallView />);
+  fireEvent.click(await screen.findByText(/已上完课 · 归档/));
+  fireEvent.change(screen.getByLabelText('下次想接着讲的'), { target: { value: '谈一谈濠梁' } });
+  fireEvent.click(screen.getByText('确认归档'));
+  expect(await screen.findByText('已讲')).toBeVisible();
+  expect(screen.queryByText('继续备课')).toBeNull();
+  expect(invoke).toHaveBeenCalledWith('archive_lesson_with_reflection', {
+    lessonId: 'l',
+    resonance: '',
+    unclear: '',
+    nextPlan: '谈一谈濠梁',
+  });
+  expect(screen.getByText('复制为新草稿')).toBeVisible();
+  fireEvent.click(screen.getByText('新建课件'));
+  expect(screen.getByText(/谈一谈濠梁/)).toBeVisible();
+  fireEvent.click(screen.getByText('关闭'));
+  rows = [...rows, { ...preview, source: 'agent', id: 'new', title: '濠梁' }];
+  act(() => {
+    window.dispatchEvent(
+      new CustomEvent('lesson:changed', {
+        detail: { action: 'created', source: 'agent', lessonId: 'new', title: '濠梁' },
+      }),
+    );
+  });
+  expect(await screen.findByText('AI 协作草稿')).toBeVisible();
+  expect(useToastStore.getState().items.at(-1)?.message).toBe('外部 AI 已为你准备好一份新课件《濠梁》');
+  expect(invoke.mock.calls.some(([k]) => k === 'get_lesson_detail')).toBe(false);
+});
+it('精简模式保留当前页、跳至后续必讲页、末尾回落到最后必讲页，B 遮屏', async () => {
+  const blocks = ['must', 'must', 'optional', 'must', 'optional'].map((priority, i) => ({
+    ...base,
+    priority,
+    id: String(i),
+    speaker_notes: '备注' + i,
+  }));
+  invoke.mockImplementation(async (cmd) =>
+    cmd === 'get_lesson_detail' ? { lesson: detail.lesson, blocks } : null,
+  );
+  render(<PresenterView lessonId="l" />);
+  const mode = await screen.findByLabelText('只讲 20 分钟精简版');
+  const next = () => fireEvent.keyDown(window, { key: 'ArrowRight' });
+  next();
+  fireEvent.click(mode);
+  expect(screen.getByText('备注1')).toBeVisible();
+  fireEvent.click(mode);
+  next();
+  fireEvent.click(mode);
+  expect(screen.getByText('备注3')).toBeVisible();
+  fireEvent.click(mode);
+  next();
+  fireEvent.click(mode);
+  expect(screen.getByText('备注3')).toBeVisible();
+  fireEvent.keyDown(window, { key: 'b' });
+  expect(screen.getByText('恢复学员画面')).toBeVisible();
+  fireEvent.keyDown(window, { key: 'B' });
+  fireEvent.click(screen.getByText('返回课件讲堂'));
+  fireEvent.click(screen.getByText('已上完课，去归档'));
+  expect(screen.getByText('确认归档')).toBeVisible();
+});
+it('公开审核命中后禁用文字、长图与打印，不渲染原始讲义', async () => {
+  invoke.mockResolvedValue({
+    blocks: [],
+    hidden_count: 2,
+    blocked_matches: [{ block_index: 3, title: '故事', source: '受限来源', fragment: '敏感片段已遮蔽' }],
+  });
+  render(<HandoutPreviewModal {...detail} close={() => {}} />);
+  expect(await screen.findByText(/第 3 页.*故事.*受限来源.*敏感片段/)).toBeVisible();
+  expect(invoke).toHaveBeenCalledWith('get_audited_handout', { lessonId: 'l' });
+  expect(screen.getByText(/隐藏 2 页/)).toBeVisible();
+  for (const label of [/一键复制/, /PNG/, /A4/]) expect(screen.getByText(label)).toBeDisabled();
+  expect(document.querySelector('.handout-print-root')).toBeNull();
+});
+it('微信和预览只取审核结果', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  invoke.mockResolvedValue({
+    title: '审核课程',
+    goal: '审核目标',
+    share_date: '2026-10-01',
+    blocks: [{ ...base, content: '审核正文' }],
+    hidden_count: 3,
+    blocked_matches: [],
+  });
+  render(<HandoutPreviewModal {...detail} close={() => {}} />);
+  fireEvent.click(await screen.findByText(/一键复制/));
+  await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+  expect(writeText.mock.calls[0][0]).toContain('审核正文');
+  expect(writeText.mock.calls[0][0]).not.toMatch(/秋水|讲师私密|一起想一想/);
+  expect(document.querySelector('.handout-print-root')).toHaveTextContent('审核目标');
+});
+it('锁定页面、留到下次并将长文移入备注，立即落盘时保留原备注', async () => {
+  render(<SlideStudioView lessonId="l" />);
+  fireEvent.click(await screen.findByText('仅讲师可见'));
+  fireEvent.click(screen.getByText('留到下次'));
+  const first = '解'.repeat(100) + '。',
+    last = '牛'.repeat(90);
+  fireEvent.input(screen.getByLabelText('正文'), { target: { textContent: first + last } });
+  fireEvent.click(screen.getByText('移入讲师备注'));
+  await act(async () => {
+    await flushAllPendingSaves();
+  });
+  expect(invoke).toHaveBeenCalledWith('upsert_lesson_block', {
+    input: expect.objectContaining({
+      content: first,
+      speaker_notes: '讲师私密\n' + last,
+      priority: 'next_time',
+      show_in_handout: false,
+    }),
+  });
 });

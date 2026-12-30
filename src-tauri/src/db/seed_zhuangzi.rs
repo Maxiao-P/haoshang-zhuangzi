@@ -214,6 +214,8 @@ fn seed_reading(c: &Connection, id: &str, reading: Reading) -> Result<()> {
 }
 pub fn seed(c: &Connection) -> Result<()> {
     let chapters: Vec<Chapter> = serde_json::from_str(include_str!("../../data/zhuangzi_33.json"))?;
+    let titles: HashMap<String, String> =
+        serde_json::from_str(include_str!("../../data/section_titles_162.json"))?;
     let mut refs = readings()?;
     for ch in chapters {
         c.execute(
@@ -251,6 +253,10 @@ pub fn seed(c: &Connection) -> Result<()> {
                     ruby(&s).to_string()
                 ],
             )?;
+            let curated = titles
+                .get(&id)
+                .ok_or_else(|| format!("{id} 缺少小节标题"))?;
+            c.execute("UPDATE passages SET section_title=? WHERE id=? AND TRIM(COALESCE(section_title,''))=''",params![curated,id])?;
             seed_reading(c, &id, reading)?;
         }
     }

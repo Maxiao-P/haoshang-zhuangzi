@@ -71,6 +71,7 @@ fn seed_and_resume() -> Result<()> {
     }
     for t in "涯 殆 缘督 庖 倚 履 踦 砉 騞 郤 窾 肯綮 軱 硎 族 怵 謋 踌躇 恶乎 介 雉 蕲 樊 聃 吊 遁 悬解 鲲 鹏 抟 扶摇 蜩 学鸠 决起 抢 榆枋 蟪蛄 泠然 綦 籁 蘧蘧".split_whitespace(){assert!(terms.iter().any(|x|x==t),"{t}")}
     get_passage_studio(&c, P.into())?;
+    update_reading_position(&c, "ch_03".into(), Some(P.into()))?;
     assert_eq!(get_home_summary(&c)?["last_passage"]["id"], P);
     assert!(!global_search(&c, "魚其名，為鯤".into())?["passages"]
         .as_array()

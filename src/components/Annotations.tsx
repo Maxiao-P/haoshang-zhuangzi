@@ -1,4 +1,19 @@
+import { Fragment } from 'react';
 import type { BuiltinAnnotation } from '../types/contracts';
+
+function renderEmphasis(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) =>
+    part.startsWith('**') && part.endsWith('**') && part.length > 4 ? (
+      <strong key={idx} style={{ fontWeight: 600 }}>
+        {part.slice(2, -2)}
+      </strong>
+    ) : (
+      <Fragment key={idx}>{part}</Fragment>
+    ),
+  );
+}
+
 export function Annotations({ items }: { items: BuiltinAnnotation[] }) {
   return (
     !!items?.length && (
@@ -7,7 +22,7 @@ export function Annotations({ items }: { items: BuiltinAnnotation[] }) {
         {items.map((item, i) => (
           <div key={i}>
             <strong>{item.term}</strong>
-            <span>{item.text}</span>
+            <span>{renderEmphasis(item.text)}</span>
           </div>
         ))}
       </div>

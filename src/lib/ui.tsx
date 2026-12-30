@@ -4,15 +4,18 @@ import {
   useEffect,
   useState,
   useRef,
+  useCallback,
   type ReactNode,
   type ButtonHTMLAttributes,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { X, RefreshCw, type LucideIcon } from 'lucide-react';
-import { useToastStore } from '../stores/useToastStore';
+import { useToastStore, type ToastItem } from '../stores/useToastStore';
 import { formatError, callCommand } from './tauriApi';
 import type { Note } from '../types/contracts';
-export const toast = (msg: string) => useToastStore.getState().push(msg);
+export const toast = (msg: string, action?: ToastItem['action']) =>
+  useToastStore.getState().push(msg, action);
+export const pushToast = toast;
 export const fail = (e: unknown) => toast(formatError(e));
 export const pages = {
   home: '今日书房',
@@ -88,7 +91,8 @@ export function Modal({
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const prev = document.activeElement as HTMLElement;
-    ref.current?.focus();
+    const focusTarget = ref.current?.querySelector<HTMLElement>('[data-initial-focus]') ?? ref.current;
+    focusTarget?.focus();
     return () => prev?.focus();
   }, []);
   const style = drawer ? 'drawer' : 'modal';
@@ -99,7 +103,10 @@ export function Modal({
         if (e.target === e.currentTarget) close();
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') close();
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          close();
+        }
         if (e.key === 'Tab') {
           const list = ref.current!.querySelectorAll<HTMLElement>(
             'button:enabled,input:enabled,textarea:enabled,select:enabled,summary',
@@ -143,7 +150,7 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = []) {
   const [data, set] = useState<T>(),
     [error, setError] = useState(''),
     [n, tick] = useState(0);
-  const reload = () => tick((i) => i + 1);
+  const reload = useCallback(() => tick((i) => i + 1), []);
   useEffect(() => {
     let alive = true;
     setError('');

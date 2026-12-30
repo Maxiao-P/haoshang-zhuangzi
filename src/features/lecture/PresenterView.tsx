@@ -1,6 +1,7 @@
+import { ArchiveLessonModal } from './ArchiveLessonModal';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, MonitorPlay, EyeOff, LockKeyhole } from 'lucide-react';
-import { B, useLoad, useNav, fail, useTask, useBeforeLeave } from '../../lib/ui';
+import { Modal, B, useLoad, useNav, fail, useTask, useBeforeLeave } from '../../lib/ui';
 import { isPublicBlock, toPublicProjection } from '../../lib/handoutExport';
 import { callCommand } from '../../lib/tauriApi';
 import { useSettingsStore } from '../../stores/useSettingsStore';
@@ -116,16 +117,38 @@ function Stage({ lesson, blocks }: LessonDetail) {
       return false;
     }
   });
+  const [exit, ask] = useState<'leave' | 'archive'>();
+  const viewed = useRef(false);
+  function leave() {
+    if (viewed.current && lesson.status !== 'completed') ask('leave');
+    else go({ page: 'lesson' });
+  }
   function move(n: number) {
+    if (index + n >= 0 && index + n < track.length) viewed.current = true;
     set((i) => Math.max(0, Math.min(i + n, track.length - 1)));
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (
-        e.target instanceof HTMLInputElement ||
-        (e.target instanceof HTMLButtonElement && e.key === ' ')
+        exit ||
+        document.querySelector('[role=dialog]') ||
+        e.isComposing ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        (e.target instanceof Element &&
+          e.target.closest(
+            'input:not([type=checkbox]),textarea,select,[contenteditable]:not([contenteditable=false])',
+          )) ||
+        ((e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement) &&
+          e.key === ' ')
       )
         return;
+      if (e.key.toLowerCase() === 'b' && !e.repeat) {
+        e.preventDefault();
+        hide((v) => !v);
+      }
+      if (e.key === 'Escape') leave();
       if (['ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
         e.preventDefault();
         move(e.key === 'ArrowLeft' ? -1 : 1);
@@ -133,11 +156,11 @@ function Stage({ lesson, blocks }: LessonDetail) {
     }
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [track.length]);
+  }, [track, index, exit]);
   return (
     <div className="workspace">
       <header className="toolbar">
-        <B icon={ArrowLeft} onClick={() => go({ page: 'lesson' })}>
+        <B icon={ArrowLeft} onClick={leave}>
           返回课件讲堂
         </B>
         <B
@@ -160,13 +183,29 @@ function Stage({ lesson, blocks }: LessonDetail) {
         <label>
           <input
             type="checkbox"
+            aria-label="只讲 20 分钟精简版"
+            disabled={!blocks.some((b) => b.priority === 'must')}
             checked={compact}
             onChange={(e) => {
-              short(e.target.checked);
-              set(0);
+              const enabled = e.target.checked;
+              const filtered = blocks.filter(
+                (b) => b.priority !== 'next_time' && (!enabled || b.priority === 'must'),
+              );
+              const anchor = blocks.findIndex((b) => b.id === current?.id);
+              const retained = new Set(filtered.map((b) => b.id));
+              const target =
+                blocks.slice(Math.max(0, anchor)).find((b) => retained.has(b.id)) ?? filtered.at(-1);
+              set(
+                Math.max(
+                  0,
+                  filtered.findIndex((b) => b.id === target?.id),
+                ),
+              );
+              short(enabled);
             }}
           />
           只讲 20 分钟精简版
+          <small aria-hidden="true">（只看必讲内容）</small>
         </label>
         <label>
           <input type="checkbox" checked={show_ruby} onChange={(e) => setRuby(e.target.checked)} />
@@ -215,9 +254,28 @@ function Stage({ lesson, blocks }: LessonDetail) {
               </p>
             </>
           )}
+          <small className="quiet">←/→ 翻页 · B 遮屏</small>
           <p className="prose">{current?.speaker_notes || '本页没有备注'}</p>
         </div>
       </div>
+      {exit === 'leave' && (
+        <Modal title="这堂课讲完了吗？" close={() => ask(undefined)}>
+          <B kind="secondary" onClick={() => go({ page: 'slides', id: lesson.id })}>
+            暂时退出，继续修改
+          </B>
+          <B kind="primary" onClick={() => ask('archive')}>
+            已上完课，去归档
+          </B>
+        </Modal>
+      )}
+      {exit === 'archive' && (
+        <ArchiveLessonModal
+          lesson={lesson}
+          count={blocks.length}
+          close={() => ask('leave')}
+          done={() => go({ page: 'lesson' })}
+        />
+      )}
     </div>
   );
 }

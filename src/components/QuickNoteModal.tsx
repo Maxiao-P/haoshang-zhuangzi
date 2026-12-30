@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Save } from 'lucide-react';
 import { B, Modal, noteTypes, toast, useTask, type Draft } from '../lib/ui';
 import { callCommand } from '../lib/tauriApi';
@@ -8,15 +8,50 @@ export function NoteForm({
   passage,
   text = '',
   inline = false,
+  cacheKey,
+  onDraft,
   saved,
-}: { inline?: boolean; saved: (n: Note) => void } & Draft) {
-  const [content, set] = useState(note?.content ?? text),
-    [type, choose] = useState(note?.note_type ?? 'insight'),
-    [basket, toggle] = useState(note?.in_weekly_basket ?? false);
+}: {
+  cacheKey?: string;
+  onDraft?: (dirty: boolean, saving: boolean, stored: boolean) => void;
+  inline?: boolean;
+  saved: (n: Note) => void;
+} & Draft) {
+  const [initial] = useState<
+    (Pick<Note, 'title' | 'content'> & { type: string; basket: boolean }) | null
+  >(() => {
+    if (!cacheKey) return null;
+    try {
+      return JSON.parse(sessionStorage.getItem(cacheKey) ?? 'null');
+    } catch {
+      return null;
+    }
+  });
+  const [title, setTitle] = useState(initial?.title ?? note?.title ?? '');
+  const [content, set] = useState(initial?.content ?? note?.content ?? text),
+    [type, choose] = useState(initial?.type ?? note?.note_type ?? 'insight'),
+    [basket, toggle] = useState(initial?.basket ?? note?.in_weekly_basket ?? false);
   const { busy, run } = useTask();
+  useEffect(() => {
+    if (!cacheKey) return;
+    const dirty =
+      title !== (note?.title ?? '') ||
+      content !== (note?.content ?? text) ||
+      type !== (note?.note_type ?? 'insight') ||
+      basket !== (note?.in_weekly_basket ?? false);
+    let stored = true;
+    try {
+      if (dirty) sessionStorage.setItem(cacheKey, JSON.stringify({ title, content, type, basket }));
+      else sessionStorage.removeItem(cacheKey);
+    } catch {
+      stored = false;
+    }
+    onDraft?.(dirty, busy, stored);
+  }, [title, content, type, basket, busy, cacheKey]);
   return (
     <form
-      className="stack"
+      inert={busy}
+      className="stack note-form"
       onSubmit={(e) => {
         e.preventDefault();
         run(async () => {
@@ -24,15 +59,26 @@ export function NoteForm({
             input: {
               id: note?.id,
               passage_id: note?.passage_id ?? passage ?? null,
-              title: note?.title ?? '',
+              title,
               tags: note?.tags ?? [],
               note_type: type,
               content,
               in_weekly_basket: basket,
             },
           });
-          set('');
-          toggle(false);
+          if (inline) {
+            set('');
+            toggle(false);
+          } else {
+            set(note?.content ?? text);
+            setTitle(note?.title ?? '');
+            choose(note?.note_type ?? 'insight');
+            toggle(note?.in_weekly_basket ?? false);
+          }
+          if (cacheKey)
+            try {
+              sessionStorage.removeItem(cacheKey);
+            } catch {}
           toast('手记已保存');
           saved(n);
         });
@@ -52,6 +98,15 @@ export function NoteForm({
             </B>
           ))}
       </div>
+      {!inline && (
+        <input
+          className="input"
+          aria-label="手记标题"
+          placeholder="标题（选填）"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+      )}
       <textarea
         className="textarea"
         aria-label="手记内容"
@@ -81,9 +136,50 @@ export function QuickNoteModal({
   close: () => void;
   saved: () => void;
 }) {
+  const key = 'haoshang.quick.' + JSON.stringify([draft.note?.id, draft.passage, draft.text]);
+  const [state, update] = useState({ dirty: false, saving: false, stored: true });
+  const [asking, ask] = useState(false);
+  function requestClose() {
+    if (state.saving) return;
+    if (state.dirty) ask(true);
+    else close();
+  }
   return (
-    <Modal title={draft.note ? '编辑手记' : '随手记'} close={close}>
-      <NoteForm {...draft} saved={saved} />
+    <Modal title={draft.note ? '编辑手记' : '随手记'} close={requestClose}>
+      <NoteForm
+        {...draft}
+        cacheKey={key}
+        onDraft={(dirty, saving, stored) => update({ dirty, saving, stored })}
+        saved={saved}
+      />
+      {asking && (
+        <Modal title="这则手记还没写完" close={() => ask(false)}>
+          <p>
+            {state.stored
+              ? '先收起，下次在这里打开还能接着写。关闭软件前请记得保存。'
+              : '暂时无法保留草稿，请先保存手记。'}
+          </p>
+          <div className="row">
+            <B kind="primary" onClick={() => ask(false)}>
+              继续写
+            </B>
+            <B disabled={!state.stored} onClick={close}>
+              先收起（保留草稿）
+            </B>
+            <B
+              className="ochre"
+              onClick={() => {
+                try {
+                  sessionStorage.removeItem(key);
+                } catch {}
+                close();
+              }}
+            >
+              放弃草稿
+            </B>
+          </div>
+        </Modal>
+      )}
     </Modal>
   );
 }

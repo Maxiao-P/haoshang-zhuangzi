@@ -1,3 +1,6 @@
+import { flushAllPendingSaves } from './lib/saveCoordinator';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { toast, fail } from './lib/ui';
 import { ART } from './assets/art/manifest';
 import { useState, useEffect, useRef } from 'react';
 import { Navigation, type Route, type Overlay, type Draft } from './lib/ui';
@@ -53,6 +56,60 @@ export function App() {
     }, 3500);
     return () => window.clearTimeout(timer);
   }, [loadSettings, loadVersion, checkUpdate]);
+  useEffect(() => {
+    const unload = () => {
+      void flushAllPendingSaves().catch(fail);
+    };
+    window.addEventListener('beforeunload', unload);
+    let active = true;
+    const off = isTauriRuntime()
+      ? getCurrentWindow().onCloseRequested(async (event) => {
+          if (!active) {
+            event.preventDefault();
+            return;
+          }
+          try {
+            await flushAllPendingSaves();
+            if (guard.current && !(await guard.current())) event.preventDefault();
+          } catch (e) {
+            event.preventDefault();
+            fail(e);
+          }
+        })
+      : undefined;
+    return () => {
+      active = false;
+      window.removeEventListener('beforeunload', unload);
+      void off?.then((fn) => fn()).catch(fail);
+    };
+  }, []);
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if (!(e.metaKey || e.ctrlKey) || e.isComposing || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key === 's') {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (modal === 'quick') {
+          if (document.querySelectorAll('[role=dialog]').length === 1)
+            document
+              .querySelector<HTMLButtonElement>('.modal-panel .note-form button[type=submit]')
+              ?.click();
+          return;
+        }
+        if (['studio', 'slides'].includes(route.page))
+          void flushAllPendingSaves()
+            .then(() => toast('已保存'))
+            .catch(fail);
+      }
+      if (key === 'k') {
+        e.preventDefault();
+        if (!document.querySelector('[role=dialog]')) show('search');
+      }
+    }
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, [modal, route.page]);
   function close() {
     show(undefined);
   }

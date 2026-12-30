@@ -7,7 +7,8 @@ src-tauri/target/
 src-tauri/gen/
 
 # Local data, databases, backups & test artifacts
-data/
+/data/
+!src-tauri/data/
 output/
 *.db
 *.db-wal

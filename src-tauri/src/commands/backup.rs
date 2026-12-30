@@ -367,14 +367,27 @@ pub async fn save_exported_file(
     subdir: Option<String>,
     filename: String,
     bytes_base64: String,
+    lesson_id: Option<String>,
+    compact_20min: Option<bool>,
 ) -> std::result::Result<String, String> {
     let root = documents(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        super::decks::save_export(
+        let guard = app.state::<crate::AppState>().query(|c| {
+            if let Some(id) = lesson_id {
+                crate::services::publication_policy::audit_public_lesson(
+                    c,
+                    &id,
+                    compact_20min.unwrap_or(false),
+                )?;
+            }
+            crate::services::text_guard::Guard::load(c)
+        })?;
+        super::decks::save_checked(
             &root,
             subdir.as_deref().unwrap_or_default(),
             &filename,
             &bytes_base64,
+            Some(&guard),
         )
         .map(|p| p.to_string_lossy().into_owned())
         .map_err(|e| e.to_string())

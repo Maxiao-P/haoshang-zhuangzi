@@ -13,7 +13,10 @@ export function isPublicBlock(
   );
 }
 
-export function filterPublicBlocks(blocks: LinkedBlock[], compact20Min = false): LinkedBlock[] {
+export function filterPublicBlocks<T extends LinkedBlock | PublicBlock>(
+  blocks: T[],
+  compact20Min = false,
+): T[] {
   return blocks.filter((b) => {
     if (!isPublicBlock(b)) return false;
     if (compact20Min && b.priority !== 'must') return false;
@@ -57,7 +60,10 @@ export function blockTypeLabel(type: string): string {
   }
 }
 
-export function formatWeChatHandoutText(lesson: Lesson, blocks: LinkedBlock[]): string {
+export function formatWeChatHandoutText(
+  lesson: Pick<Lesson, 'title' | 'lesson_date' | 'core_takeaway'>,
+  blocks: (LinkedBlock | PublicBlock)[],
+): string {
   const pub = filterPublicBlocks(blocks, false);
   const lines: string[] = [];
   lines.push(`〔濠上 · 庄子分享讲义〕`);

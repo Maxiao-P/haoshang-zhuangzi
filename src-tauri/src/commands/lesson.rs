@@ -45,7 +45,7 @@ pub struct BlockInput {
     pub speaker_notes: Option<String>,
 }
 
-const HEADER:&str="SELECT id,title,core_takeaway,lesson_date,template,status,created_at,updated_at,completed_at,reflection_resonance,reflection_unclear,reflection_next FROM lessons";
+const HEADER:&str="SELECT revision,source,id,title,core_takeaway,lesson_date,template,status,created_at,updated_at,completed_at,reflection_resonance,reflection_unclear,reflection_next FROM lessons";
 pub fn list_lessons(c: &Connection) -> Result<Vec<V>> {
     rows(
         c,
@@ -180,7 +180,7 @@ pub fn duplicate_lesson(c: &Connection, lesson_id: String, new_title: Option<Str
 }
 fn touch(c: &Connection, id: &str) -> Result<()> {
     changed(c.execute(
-        "UPDATE lessons SET updated_at=? WHERE id=? AND status!='completed'",
+        "UPDATE lessons SET revision=revision+1,updated_at=? WHERE id=? AND status!='completed'",
         params![now(), id],
     )?)
 }
@@ -188,11 +188,17 @@ pub fn update_lesson(c: &Connection, input: UpdateLesson) -> Result<V> {
     if input.status.as_deref() == Some("completed") {
         return Err("请使用结课命令保存快照".into());
     }
-    changed(c.execute("UPDATE lessons SET title=coalesce(?,title),core_takeaway=coalesce(?,core_takeaway),lesson_date=coalesce(?,lesson_date),status=coalesce(?,status),updated_at=? WHERE id=? AND status!='completed'",params![input.title,input.core_takeaway,input.lesson_date,input.status,now(),input.id])?)?;
+    changed(c.execute("UPDATE lessons SET revision=revision+1,title=coalesce(?,title),core_takeaway=coalesce(?,core_takeaway),lesson_date=coalesce(?,lesson_date),status=coalesce(?,status),updated_at=? WHERE id=? AND status!='completed'",params![input.title,input.core_takeaway,input.lesson_date,input.status,now(),input.id])?)?;
     get_lesson_detail(c, input.id)
 }
 pub fn delete_lesson(c: &Connection, id: String) -> Result<()> {
-    changed(c.execute("DELETE FROM lessons WHERE id=?", [id])?)
+    if one(c, "SELECT status FROM lessons WHERE id=?", [&id])?["status"] == "completed" {
+        return Err("已归档的往期课程受保护，不可直接删除".into());
+    }
+    changed(c.execute(
+        "DELETE FROM lessons WHERE id=? AND status!='completed'",
+        [id],
+    )?)
 }
 pub fn upsert_lesson_block(c: &Connection, input: BlockInput) -> Result<V> {
     if !matches!(
@@ -250,6 +256,11 @@ pub fn complete_lesson_with_snapshot(c: &Connection, lesson_id: String) -> Resul
     let mut detail = get_lesson_detail(c, lesson_id.clone())?;
     if detail["lesson"]["status"] != "completed" {
         let ts = now();
+        if detail["lesson"].get("revision").is_some() {
+            touch(c, &lesson_id)?;
+            detail["lesson"]["revision"] =
+                json!(detail["lesson"]["revision"].as_i64().ok_or("版本异常")? + 1);
+        }
         detail["lesson"]["status"] = json!("completed");
         detail["lesson"]["completed_at"] = json!(ts);
         detail["lesson"]["updated_at"] = json!(ts);
@@ -268,7 +279,7 @@ pub fn save_lesson_reflection(
     unclear: String,
     next_plan: String,
 ) -> Result<()> {
-    changed(c.execute("UPDATE lessons SET reflection_resonance=?,reflection_unclear=?,reflection_next=?,updated_at=? WHERE id=? AND status='completed'",params![resonance,unclear,next_plan,now(),lesson_id])?)
+    changed(c.execute("UPDATE lessons SET revision=revision+1,reflection_resonance=?,reflection_unclear=?,reflection_next=?,updated_at=? WHERE id=? AND status='completed'",params![resonance,unclear,next_plan,now(),lesson_id])?)
 }
 
 fn plain_layout() -> String {
@@ -366,13 +377,33 @@ pub fn sync_live_presentation(
     store: State<'_, AppState>,
     state: LivePresentationState,
 ) -> Cmd<()> {
-    let public = sanitize_live_presentation(state);
-    check_local_only(&public.lesson_title).map_err(error)?;
-    check_local_only(&public.core_takeaway).map_err(error)?;
-    for b in &public.visible_blocks {
-        for text in [&b.title, &b.subtitle, &b.content] {
-            check_local_only(text).map_err(error)?;
+    let mut public = sanitize_live_presentation(state);
+    if let Some(id) = &public.lesson_id {
+        let audited = store.query(|c| {
+            Ok(crate::services::publication_policy::audit_public_lesson(
+                c,
+                id,
+                public.compact_20min,
+            )?)
+        })?;
+        public.lesson_title = audited.title;
+        public.core_takeaway = audited.goal;
+        if !public.visible_blocks.is_empty() && !public.is_masked {
+            public.visible_blocks = audited.blocks
+        } else {
+            public.visible_blocks.clear()
         }
+        public.current_index = public
+            .current_index
+            .min(public.visible_blocks.len().saturating_sub(1));
+    } else {
+        public = LivePresentationState::default()
+    }
+    if !matches!(
+        public.theme.as_str(),
+        "moon_white" | "warm_paper" | "night_ink"
+    ) {
+        public.theme = "moon_white".into()
     }
     let mut live = store.live.lock().map_err(error)?;
     *live = public;
@@ -430,4 +461,69 @@ pub fn arrange_meeting_split(app: AppHandle) -> Cmd<()> {
         w.show().map_err(error)?;
     }
     Ok(())
+}
+
+pub fn list_lessons_with_preview(c: &Connection) -> Result<Vec<V>> {
+    // A single indexed lookup per cover, with frozen courses read from their snapshot.
+    let mut lessons=rows(c,"SELECT l.*, (SELECT count(*) FROM lesson_blocks WHERE lesson_id=l.id) block_count,
+    b.id cover_id,b.order_index,b.block_type,b.title block_title,b.content,b.priority,b.show_in_handout,b.layout,b.subtitle,b.bg_theme,b.passage_id,b.note_id,b.speaker_notes
+    FROM lessons l LEFT JOIN lesson_blocks b ON b.id=(
+       SELECT id FROM lesson_blocks WHERE lesson_id=l.id ORDER BY
+       (show_in_handout=1 AND lower(trim(block_type))!='reminder' AND priority!='next_time') DESC,order_index,rowid LIMIT 1)
+    ORDER BY l.lesson_date DESC,l.updated_at DESC",[])?;
+    for row in &mut lessons {
+        let mut cover = json!({"lesson_id":row["id"]});
+        let fields = row.as_object_mut().ok_or("课程格式异常")?;
+        for key in [
+            "cover_id",
+            "order_index",
+            "block_type",
+            "block_title",
+            "content",
+            "priority",
+            "show_in_handout",
+            "layout",
+            "subtitle",
+            "bg_theme",
+            "passage_id",
+            "note_id",
+            "speaker_notes",
+        ] {
+            cover[match key {
+                "cover_id" => "id",
+                "block_title" => "title",
+                k => k,
+            }] = fields.remove(key).unwrap_or_default();
+        }
+        if cover["id"].is_null() {
+            cover = V::Null
+        }
+        if let Some(V::String(raw)) = fields.remove("snapshot_json") {
+            let blocks = snapshot_blocks(serde_json::from_str::<V>(&raw)?["blocks"].take())?;
+            let blocks = blocks.as_array().ok_or("快照缺失")?;
+            row["block_count"] = json!(blocks.len());
+            cover = blocks
+                .iter()
+                .find(|b| crate::services::publication_policy::visible(b, false))
+                .or_else(|| blocks.first())
+                .cloned()
+                .unwrap_or_default();
+        }
+        row["cover_block"] = cover;
+    }
+    Ok(lessons)
+}
+
+pub fn archive_lesson_with_reflection(
+    c: &Connection,
+    id: String,
+    resonance: Option<String>,
+    unclear: Option<String>,
+    next_plan: Option<String>,
+) -> Result<V> {
+    let tx = c.unchecked_transaction()?;
+    changed(tx.execute("UPDATE lessons SET reflection_resonance=coalesce(?,reflection_resonance), reflection_unclear=coalesce(?,reflection_unclear), reflection_next=coalesce(?,reflection_next) WHERE id=? AND status!='completed'",params![resonance,unclear,next_plan,id])?)?;
+    let detail = complete_lesson_with_snapshot(&tx, id)?;
+    tx.commit()?;
+    Ok(detail)
 }

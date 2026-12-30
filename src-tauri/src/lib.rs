@@ -1,5 +1,7 @@
+pub mod agent;
 pub mod commands;
 pub mod db;
+pub mod services;
 use commands::{ai, backup, lesson, study, updater};
 use std::{path::PathBuf, sync::Mutex};
 use tauri::Manager;
@@ -23,6 +25,13 @@ impl AppState {
 pub fn run() {
     let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
         study::list_chapters,
+        study::update_reading_position,
+        study::list_lessons_with_preview,
+        study::archive_lesson_with_reflection,
+        study::get_audited_handout,
+        agent::get_agent_bridge_status,
+        agent::configure_agent_bridge,
+        agent::export_agent_skill_file,
         study::get_chapter_detail,
         study::update_passage_section_title,
         study::upsert_annotation,
@@ -81,6 +90,10 @@ pub fn run() {
             std::fs::create_dir_all(&dir)?;
             let path = dir.join("haoshang.db");
             let conn = db::open(&path).map_err(|e| std::io::Error::other(e.to_string()))?;
+            app.manage(
+                agent::AgentBridgeState::new(&conn, app.path().home_dir()?)
+                    .map_err(|e| std::io::Error::other(e.to_string()))?,
+            );
             app.manage(AppState {
                 path: path.clone(),
                 conn: Mutex::new(conn),
@@ -102,6 +115,11 @@ pub fn run() {
             }
             handler(invoke)
         })
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("濠上启动失败")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                app.state::<agent::AgentBridgeState>().shutdown()
+            }
+        })
 }

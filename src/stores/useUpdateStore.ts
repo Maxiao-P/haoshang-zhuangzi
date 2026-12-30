@@ -1,3 +1,4 @@
+import { flushAllPendingSaves } from '../lib/saveCoordinator';
 import { create } from 'zustand';
 import { callCommand, formatError, isTauriRuntime, listenUpdateProgress } from '../lib/tauriApi';
 import type { UpdateCheckResult, UpdateProgress } from '../types/contracts';
@@ -15,7 +16,7 @@ interface UpdateState {
 }
 
 export const useUpdateStore = create<UpdateState>((set, get) => ({
-  currentVersion: '0.2.0',
+  currentVersion: '0.3.0',
   checking: false,
   installing: false,
   result: null,
@@ -67,6 +68,7 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
       if (isTauriRuntime()) {
         unlisten = await listenUpdateProgress((p) => set({ progress: p }));
       }
+      await flushAllPendingSaves();
       await callCommand('install_app_update_and_restart');
     } catch (e) {
       set({

@@ -36,6 +36,7 @@ export function GlobalSearchModal({ close }: { close: () => void }) {
     <Modal title="搜索书房" close={close}>
       <input
         className="input"
+        data-initial-focus
         aria-label="关键词"
         placeholder="输入篇名、字句或关键词"
         value={q}

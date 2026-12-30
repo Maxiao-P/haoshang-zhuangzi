@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { ArchiveLessonModal } from './ArchiveLessonModal';
+import { useRef, useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Play,
@@ -11,18 +12,18 @@ import {
   LockKeyhole,
   PanelRightOpen,
 } from 'lucide-react';
-import { B, useNav, useLoad, useBeforeLeave, useTask, Modal } from '../../lib/ui';
+import { toast, B, useNav, useLoad, useBeforeLeave, useTask, Modal } from '../../lib/ui';
 import { callCommand } from '../../lib/tauriApi';
 import { useDraftSave } from '../../lib/useDraftSave';
 import { isPublicBlock } from '../../lib/handoutExport';
 import type { Block, LessonDetail, SlideLayout, Passage } from '../../types/contracts';
 import { useSettingsStore } from '../../stores/useSettingsStore';
-import { SlideRenderer, layouts, themes } from './SlideRenderer';
+import { SlideRenderer, longPageParts, layouts, themes } from './SlideRenderer';
 import { Materials } from './Materials';
 import { fields } from './lessonData';
 import { HandoutPreviewModal } from './HandoutPreviewModal';
 import { ExportDialog } from './ExportDialog';
-const priorities = { must: '必讲·20分钟版', optional: '有时间再讲', next_time: '留到下次' };
+const priorities = { must: '必讲', optional: '有时间再讲', next_time: '留到下次' };
 const kinds: Record<SlideLayout, string> = {
   cover: 'heading',
   plain: 'interpretation',
@@ -97,7 +98,7 @@ function Editor({ detail }: { detail: LessonDetail }) {
     );
     close();
     requestAnimationFrame(() =>
-      document.querySelector('.film .chosen')?.scrollIntoView({ block: 'nearest' }),
+      document.querySelector('.film .chosen')?.scrollIntoView?.({ block: 'nearest' }),
     );
   }
   function add(layout: SlideLayout, copy = false) {
@@ -126,6 +127,46 @@ function Editor({ detail }: { detail: LessonDetail }) {
       await refresh(created.id);
     });
   }
+  const parts = b && longPageParts(b);
+  function splitPage() {
+    if (!parts) return;
+    after(async () => {
+      // Save the continuation before shortening the original.
+      const created = await callCommand('upsert_lesson_block', {
+        input: {
+          ...fields(b),
+          id: undefined,
+          order_index: undefined,
+          content: parts[1],
+          speaker_notes: '',
+        },
+      });
+      try {
+        const blockIds = blocks.map((x) => x.id);
+        blockIds.splice(index + 1, 0, created.id);
+        await callCommand('reorder_lesson_blocks', { lessonId, blockIds });
+        await callCommand('upsert_lesson_block', { input: { ...fields(b), content: parts[0] } });
+      } finally {
+        await refresh(b.id);
+      }
+    });
+  }
+  const undo = useRef<((page: Block, i: number) => void) | null>(null);
+  useEffect(() => {
+    undo.current = (page, i) =>
+      after(async () => {
+        const restored = await callCommand('upsert_lesson_block', {
+          input: { ...fields(page), id: undefined, order_index: undefined },
+        });
+        const blockIds = blocks.map((x) => x.id);
+        blockIds.splice(i, 0, restored.id);
+        await callCommand('reorder_lesson_blocks', { lessonId, blockIds });
+        await refresh(restored.id);
+      });
+    return () => {
+      undo.current = null;
+    };
+  });
   function move(step: number) {
     after(async () => {
       const ids = blocks.map((x) => x.id);
@@ -179,18 +220,7 @@ function Editor({ detail }: { detail: LessonDetail }) {
           导出 PPTX
         </B>
         <B onClick={() => after(() => open('hand'))}>导出讲义</B>
-        <B
-          onClick={() =>
-            after(async () => {
-              if (confirm('归档后将冻结本次课件，可复制一份重新备课。确认结课？')) {
-                await callCommand('complete_lesson_with_snapshot', { lessonId });
-                go({ page: 'lesson', id: lessonId });
-              }
-            })
-          }
-        >
-          结课归档
-        </B>
+        <B onClick={() => after(() => open('archive'))}>结课归档</B>
       </header>
       <div className="editor" inert={busy}>
         <aside className="film">
@@ -199,16 +229,18 @@ function Editor({ detail }: { detail: LessonDetail }) {
           </B>
           {blocks.map((s, i) => (
             <div className={i === index ? 'chosen' : ''} key={s.id}>
-              <button className="frame" onClick={() => after(() => select(i))}>
+              <button
+                className={
+                  'frame' + (!s.show_in_handout || s.block_type === 'reminder' ? ' private-frame' : '')
+                }
+                onClick={() => after(() => select(i))}
+              >
                 <div className="row between">
                   <b>{String(i + 1).padStart(2, '0')}</b>
-                  {s.priority === 'next_time'
-                    ? '留到下次'
-                    : !isPublicBlock(s)
-                      ? '私人'
-                      : s.priority === 'must'
-                        ? '必讲'
-                        : '可选'}
+                  {(!s.show_in_handout || s.block_type === 'reminder') && (
+                    <LockKeyhole size={16} aria-label="仅讲师可见" />
+                  )}
+                  {s.priority === 'next_time' ? '留待下次' : s.priority === 'must' ? '必讲' : '可选'}
                 </div>
                 <SlideRenderer block={s} showRuby={ruby} />
               </button>
@@ -223,10 +255,14 @@ function Editor({ detail }: { detail: LessonDetail }) {
                       onClick={() => {
                         if (k < 2) move(k ? 1 : -1);
                         else if (k === 2) add(s.layout, true);
-                        else if (confirm('删除这一页？'))
+                        else if (confirm('删除这一页？删除后 5 秒内可以撤销。'))
                           after(async () => {
                             await callCommand('delete_lesson_block', { id: s.id });
                             await refresh();
+                            toast('已删除这一页', {
+                              label: '撤销',
+                              onClick: () => undo.current?.(s, i),
+                            });
                           });
                       }}
                     />
@@ -239,14 +275,14 @@ function Editor({ detail }: { detail: LessonDetail }) {
         <section className="bench">
           <div className="format row">
             {b &&
-              (['layout', 'bg_theme', 'priority'] as const).map((key, i) => (
+              (['layout', 'bg_theme'] as const).map((key, i) => (
                 <select
                   key={key}
-                  aria-label={['版式', '背景', '优先级'][i]}
+                  aria-label={['版式', '背景'][i]}
                   value={b[key]}
                   onChange={(e) => change({ [key]: e.target.value })}
                 >
-                  {Object.entries([layouts, themes, priorities][i]).map(([k, v]) => (
+                  {Object.entries([layouts, themes][i]).map(([k, v]) => (
                     <option key={k} value={k}>
                       {v}
                     </option>
@@ -260,6 +296,34 @@ function Editor({ detail }: { detail: LessonDetail }) {
               </B>
             )}
           </div>
+          {b && (
+            <div className="row slide-options">
+              <div role="group" aria-label="谁能看" className="row">
+                {[true, false].map((visible) => (
+                  <B
+                    key={String(visible)}
+                    disabled={visible && b.block_type === 'reminder'}
+                    aria-pressed={visible === (b.show_in_handout && b.block_type !== 'reminder')}
+                    icon={visible ? undefined : LockKeyhole}
+                    onClick={() => change({ show_in_handout: visible })}
+                  >
+                    {visible ? '学员可见' : '仅讲师可见'}
+                  </B>
+                ))}
+              </div>
+              <div role="group" aria-label="优先级" className="row">
+                {(Object.keys(priorities) as Block['priority'][]).map((priority) => (
+                  <B
+                    key={priority}
+                    aria-pressed={priority === b.priority}
+                    onClick={() => change({ priority })}
+                  >
+                    {priorities[priority]}
+                  </B>
+                ))}
+              </div>
+            </div>
+          )}
           {core && (
             <input
               className="input"
@@ -279,6 +343,24 @@ function Editor({ detail }: { detail: LessonDetail }) {
                 </p>
               )}
               <SlideRenderer block={b} editable onChange={change} showRuby={ruby} />
+              {parts && (
+                <div className="row wash ochre">
+                  本页字数偏多，腾讯会议共享时学员可能看不清
+                  <B kind="secondary" onClick={splitPage}>
+                    拆成两页
+                  </B>
+                  <B
+                    onClick={() =>
+                      change({
+                        content: parts[0],
+                        speaker_notes: [b.speaker_notes, parts[1]].filter(Boolean).join('\n'),
+                      })
+                    }
+                  >
+                    移入讲师备注
+                  </B>
+                </div>
+              )}
               <label className="memo">
                 <strong>
                   <LockKeyhole size={17} /> 讲师备注 · 只有自己看得见
@@ -311,6 +393,14 @@ function Editor({ detail }: { detail: LessonDetail }) {
             ))}
           </div>
         </Modal>
+      )}
+      {modal === 'archive' && (
+        <ArchiveLessonModal
+          lesson={lesson}
+          count={blocks.length}
+          close={close}
+          done={() => go({ page: 'lesson' })}
+        />
       )}
       {modal === 'hand' && <HandoutPreviewModal lesson={lesson} blocks={blocks} close={close} />}
       {modal === 'ppt' && <ExportDialog detail={{ lesson, blocks }} close={close} />}

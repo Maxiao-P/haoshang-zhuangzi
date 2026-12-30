@@ -9,6 +9,16 @@ pub fn open(path: &Path) -> Result<Connection> {
     let mut c = Connection::open(path)?;
     c.busy_timeout(std::time::Duration::from_secs(5))?;
     let upgrading = existing && c.query_row("SELECT NOT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='external_decks')",[],|r|r.get::<_,bool>(0))?;
+    if existing && c.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='lessons' AND type='table') AND NOT EXISTS(SELECT 1 FROM pragma_table_info('lessons') WHERE name='revision')",[],|r|r.get::<_,bool>(0))? {
+        let dir=path.parent().ok_or("数据库路径无效")?.join("backups");
+        let dest=dir.join("pre-v3-migration.sqlite");
+        if !dest.try_exists()? {
+            std::fs::create_dir_all(&dir)?;
+            let tmp=tempfile::NamedTempFile::new_in(&dir)?.into_temp_path();
+            crate::commands::backup::copy_db(path,&tmp)?;
+            tmp.persist_noclobber(dest)?;
+        }
+    }
     if upgrading {
         let dir = path.parent().ok_or("数据库路径无效")?.join("backups");
         std::fs::create_dir_all(&dir)?;
@@ -20,6 +30,23 @@ pub fn open(path: &Path) -> Result<Connection> {
     c.execute_batch("PRAGMA journal_mode=WAL;PRAGMA foreign_keys=ON;")?;
     let tx = c.transaction()?;
     tx.execute_batch(include_str!("schema.sql"))?;
+    for (name, definition) in [
+        ("revision", "INTEGER NOT NULL DEFAULT 1"),
+        (
+            "source",
+            "TEXT NOT NULL DEFAULT 'user' CHECK(source IN ('user','agent'))",
+        ),
+    ] {
+        if !tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('lessons') WHERE name=?)",
+            [name],
+            |r| r.get::<_, bool>(0),
+        )? {
+            tx.execute_batch(&format!(
+                "ALTER TABLE lessons ADD COLUMN {name} {definition}"
+            ))?;
+        }
+    }
     let columns = rows(&tx, "PRAGMA table_info(lesson_blocks)", [])?;
     let mut migrate = upgrading;
     for (name, default) in [
@@ -43,8 +70,8 @@ pub fn open(path: &Path) -> Result<Connection> {
         )?;
     }
     seed_zhuangzi::seed(&tx)?;
-    if tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))? < 2 {
-        tx.pragma_update(None, "user_version", 2)?;
+    if tx.query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))? < 3 {
+        tx.pragma_update(None, "user_version", 3)?;
     }
     tx.commit()?;
     c.execute_batch(
@@ -73,7 +100,8 @@ pub fn rows(c: &Connection, sql: &str, p: impl Params) -> Result<Vec<V>> {
                 ValueRef::Integer(n)
                     if matches!(
                         k,
-                        "show_in_handout"
+                        "audience_visible"
+                            | "show_in_handout"
                             | "is_finalized"
                             | "in_weekly_basket"
                             | "export_allowed"
@@ -87,7 +115,12 @@ pub fn rows(c: &Connection, sql: &str, p: impl Params) -> Result<Vec<V>> {
                 ValueRef::Text(t)
                     if matches!(
                         k,
-                        "ruby_items" | "tags" | "snapshot" | "annotations" | "builtin_annotations"
+                        "reading_aids"
+                            | "ruby_items"
+                            | "tags"
+                            | "snapshot"
+                            | "annotations"
+                            | "builtin_annotations"
                     ) =>
                 {
                     serde_json::from_slice(t)?

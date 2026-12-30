@@ -166,3 +166,31 @@ export function SlideRenderer({
     </div>
   );
 }
+
+export function longPageParts({ layout, content }: Pick<Slide, 'layout' | 'content'>) {
+  const limit = {
+    cover: 60,
+    original: 140,
+    plain: 160,
+    quote: 90,
+    story: 180,
+    compare: 140,
+    question: 100,
+    summary: 140,
+  }[layout];
+  const chars = Array.from(content);
+  if (chars.length <= limit && content.split('\n').length <= 7) return;
+  const mid = Math.ceil(chars.length / 2);
+  let cut = mid,
+    score = Infinity;
+  chars.forEach((char, i) => {
+    const distance = Math.abs(i + 1 - mid);
+    if (distance > chars.length * 0.28 || !/[。！？；.!?\n]/.test(char)) return;
+    const cost = distance + (char === '\n' ? 0 : chars.length * 0.1);
+    if (cost < score) {
+      cut = i + 1;
+      score = cost;
+    }
+  });
+  return [chars.slice(0, cut).join(''), chars.slice(cut).join('')];
+}

@@ -1,3 +1,4 @@
+import { registerPendingSave } from '../../lib/saveCoordinator';
 import { useState, useRef, useEffect } from 'react';
 import { ArrowLeft, Plus, BookOpen, History, Save, RotateCcw } from 'lucide-react';
 import { B, useNav, useLoad, basket, fail, noteTypes, toast, useBeforeLeave } from '../../lib/ui';
@@ -101,7 +102,10 @@ function Desk({
   const { status, schedule, flush, settled } = useDraftSave();
   const [dirty, mark] = useState(new Set<string>());
   async function savePoints() {
-    if (!(await pointsDraft.settled())) return false;
+    return (await pointsDraft.settled()) && saveReferences();
+  }
+  useEffect(() => registerPendingSave(saveReferences), [entries, dirty]);
+  async function saveReferences() {
     const save = entries.filter((r) => dirty.has(r.id));
     if (!save.length) return true;
     try {
@@ -110,7 +114,7 @@ function Desk({
           callCommand('update_reference_key_points', { entryId: r.id, keyPoints: r.key_points }),
         ),
       );
-      mark(new Set());
+      mark((current) => (current === dirty ? new Set() : current));
       return true;
     } catch (e) {
       fail(e);

@@ -1,0 +1,6 @@
+{
+  "identifier": "main-close",
+  "description": "Allow the main window to finish closing after pending saves.",
+  "windows": ["main"],
+  "permissions": ["core:window:allow-destroy"]
+}

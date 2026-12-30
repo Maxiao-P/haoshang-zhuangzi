@@ -1,7 +1,8 @@
+import { activeLessons, useLessonChanges } from '../lecture/useLessonChanges';
 import { ArrowRight, BookOpen, NotebookPen, ShoppingBasket } from 'lucide-react';
 import { ART, chapterArt } from '../../assets/art/manifest';
 import { B, useNav, useLoad, noteTypes } from '../../lib/ui';
-import { callCommand } from '../../lib/tauriApi';
+import { callCommand, listLessonsWithPreview } from '../../lib/tauriApi';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { Current } from '../lecture/LectureHallView';
 function greeting() {
@@ -43,7 +44,14 @@ const lines = [
 export function HomeView() {
   const { go, revision, open } = useNav(),
     last = useSettingsStore((s) => s.settings.last_passage_id);
-  const { data, pending } = useLoad(() => callCommand('get_home_summary'), [revision]);
+  const { data, pending, reload } = useLoad(async () => {
+    const [home, lessons] = await Promise.all([
+      callCommand('get_home_summary'),
+      listLessonsWithPreview(),
+    ]);
+    return { ...home, current_lesson: activeLessons(lessons)[0] };
+  }, [revision]);
+  useLessonChanges(reload);
   const chapters = useLoad(() => callCommand('list_chapters'), [revision]);
   if (!data) return pending;
   const { last_chapter: c, last_passage: p, current_lesson: l } = data;
@@ -95,7 +103,7 @@ export function HomeView() {
             <B onClick={() => go({ page: 'lesson' })}>课件讲堂 →</B>
           </div>
           {l ? (
-            <Current lesson={l} home />
+            <Current lesson={l} reload={reload} home />
           ) : (
             <B kind="secondary" onClick={() => go({ page: 'lesson', create: true })}>
               ＋ 新建本周课件

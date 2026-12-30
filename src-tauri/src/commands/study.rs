@@ -1,3 +1,4 @@
+use crate::services::publication_policy::{check_public_edit, editor_detail};
 use crate::{
     commands::{backup, lesson, lesson::*},
     db::queries,
@@ -116,15 +117,15 @@ pub fn list_lessons(store: State<'_, AppState>) -> Result<Vec<V>, String> {
 }
 #[tauri::command]
 pub fn get_lesson_detail(store: State<'_, AppState>, lesson_id: String) -> Result<V, String> {
-    store.query(|c| lesson::get_lesson_detail(c, lesson_id))
+    store.query(|c| editor_detail(c, lesson::get_lesson_detail(c, lesson_id)?))
 }
 #[tauri::command]
 pub fn create_lesson(store: State<'_, AppState>, input: CreateLesson) -> Result<V, String> {
-    store.query(|c| lesson::create_lesson(c, input))
+    store.query(|c| editor_detail(c, lesson::create_lesson(c, input)?))
 }
 #[tauri::command]
 pub fn update_lesson(store: State<'_, AppState>, input: UpdateLesson) -> Result<V, String> {
-    store.query(|c| lesson::update_lesson(c, input))
+    store.query(|c| editor_detail(c, lesson::update_lesson(c, input)?))
 }
 #[tauri::command]
 pub fn delete_lesson(store: State<'_, AppState>, id: String) -> Result<(), String> {
@@ -132,7 +133,18 @@ pub fn delete_lesson(store: State<'_, AppState>, id: String) -> Result<(), Strin
 }
 #[tauri::command]
 pub fn upsert_lesson_block(store: State<'_, AppState>, input: BlockInput) -> Result<V, String> {
-    store.query(|c| lesson::upsert_lesson_block(c, input))
+    store.query(|c| {
+        let id = input.lesson_id.clone();
+        let block = lesson::upsert_lesson_block(c, input)?;
+        if block["show_in_handout"] == true {
+            check_public_edit(
+                c,
+                lesson::get_lesson_detail(c, id)?,
+                block["id"].as_str().ok_or("缺少内容块编号")?,
+            )?;
+        }
+        Ok(block)
+    })
 }
 #[tauri::command]
 pub fn delete_lesson_block(store: State<'_, AppState>, id: String) -> Result<(), String> {
@@ -179,7 +191,7 @@ pub fn duplicate_lesson(
     lesson_id: String,
     new_title: Option<String>,
 ) -> Result<V, String> {
-    store.query(|c| lesson::duplicate_lesson(c, lesson_id, new_title))
+    store.query(|c| editor_detail(c, lesson::duplicate_lesson(c, lesson_id, new_title)?))
 }
 #[tauri::command]
 pub fn list_external_decks(store: State<'_, AppState>) -> Result<Vec<V>, String> {
@@ -237,4 +249,49 @@ pub fn delete_external_deck(store: State<'_, AppState>, id: String) -> Result<()
 #[tauri::command]
 pub fn open_external_deck_file(store: State<'_, AppState>, id: String) -> Result<(), String> {
     store.query(|c| decks::open_external_deck_file(c, id))
+}
+
+#[tauri::command]
+pub fn update_reading_position(
+    store: State<'_, AppState>,
+    chapter_id: String,
+    passage_id: Option<String>,
+) -> Result<(), String> {
+    store.query(|c| queries::update_reading_position(c, chapter_id, passage_id))
+}
+#[tauri::command]
+pub fn list_lessons_with_preview(store: State<'_, AppState>) -> Result<Vec<V>, String> {
+    store.query(lesson::list_lessons_with_preview)
+}
+#[tauri::command]
+pub fn archive_lesson_with_reflection(
+    app: tauri::AppHandle,
+    store: State<'_, AppState>,
+    lesson_id: String,
+    resonance: Option<String>,
+    unclear: Option<String>,
+    next_plan: Option<String>,
+) -> Result<V, String> {
+    use tauri::Emitter;
+    let detail = lesson::archive_lesson_with_reflection(
+        &*store.conn.lock().map_err(|_| "数据库锁异常")?,
+        lesson_id.clone(),
+        resonance,
+        unclear,
+        next_plan,
+    )
+    .map_err(|e| e.to_string())?;
+    let _=app.emit_to("main","lesson:changed",serde_json::json!({"action":"archived","lessonId":lesson_id,"source":"user","title":detail["lesson"]["title"]}));
+    Ok(detail)
+}
+#[tauri::command]
+pub fn get_audited_handout(
+    store: State<'_, AppState>,
+    lesson_id: String,
+) -> Result<crate::services::publication_policy::AuditedPublicLesson, String> {
+    store.query(|c| {
+        Ok(crate::services::publication_policy::get_audited_handout(
+            c, &lesson_id,
+        )?)
+    })
 }

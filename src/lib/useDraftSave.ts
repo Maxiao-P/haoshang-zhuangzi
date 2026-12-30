@@ -1,3 +1,4 @@
+import { registerPendingSave } from './saveCoordinator';
 import { useEffect, useRef, useState } from 'react';
 import { fail } from './ui';
 // Keep writes in input order. Flush the latest pending edit before leaving a view.
@@ -34,17 +35,23 @@ export function useDraftSave() {
     timer.current = window.setTimeout(flush, 1000);
   }
   useEffect(() => {
+    const unregister = registerPendingSave(settled);
     const leave = () => {
       void flush();
     };
     window.addEventListener('pagehide', leave);
     return () => {
+      unregister();
       window.removeEventListener('pagehide', leave);
       leave();
     };
   }, []);
   async function settled() {
-    await flush();
+    let version;
+    do {
+      version = revision.current;
+      await flush();
+    } while (version !== revision.current);
     return !pending.current;
   }
   return { status, schedule, flush, settled };

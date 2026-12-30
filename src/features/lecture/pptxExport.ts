@@ -1,4 +1,4 @@
-import type { Lesson, LinkedBlock } from '../../types/contracts';
+import type { Lesson, LinkedBlock, PublicBlock } from '../../types/contracts';
 import { filterPublicBlocks } from '../../lib/handoutExport';
 import { callCommand, isTauriRuntime } from '../../lib/tauriApi';
 import { slideBgArt } from '../../assets/art/manifest';
@@ -13,7 +13,7 @@ export function asData(file: Blob) {
 }
 export async function exportLessonToPptx(
   lesson: Lesson,
-  blocks: LinkedBlock[],
+  blocks: (LinkedBlock | (PublicBlock & { speaker_notes?: string }))[],
   options: { includeSpeakerNotes?: boolean; compact20Min?: boolean; download?: boolean } = {},
 ) {
   const pages = filterPublicBlocks(blocks, options.compact20Min);
@@ -89,7 +89,13 @@ export async function exportLessonToPptx(
     '.pptx';
   const bytesBase64 = (await doc.write({ outputType: 'base64', compression: true })) as string;
   if (isTauriRuntime())
-    return callCommand('save_exported_file', { subdir: '濠上课件', filename, bytesBase64 });
+    return callCommand('save_exported_file', {
+      lessonId: lesson.id,
+      compact20min: options.compact20Min ?? false,
+      subdir: '濠上课件',
+      filename,
+      bytesBase64,
+    });
   if (options.download !== false) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(

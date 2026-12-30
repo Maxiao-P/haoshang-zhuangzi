@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { PenLine, Plus, BookOpen, Trash2, ShoppingBasket } from 'lucide-react';
-import { B, useNav, noteTypes, useLoad, fail } from '../../lib/ui';
+import { B, useNav, noteTypes, useLoad, toast, fail } from '../../lib/ui';
 import { callCommand } from '../../lib/tauriApi';
 import { ART } from '../../assets/art/manifest';
 export function NotesView({ id }: { id?: string }) {
@@ -107,7 +107,18 @@ export function NotesView({ id }: { id?: string }) {
                             id: n.id,
                             inWeeklyBasket: !n.in_weekly_basket,
                           })
-                            .then(reload)
+                            .then(() => {
+                              reload();
+                              if (n.in_weekly_basket)
+                                toast('已移出本周备课篮', {
+                                  label: '撤销',
+                                  onClick: () => {
+                                    callCommand('toggle_note_basket', { id: n.id, inWeeklyBasket: true })
+                                      .then(reload)
+                                      .catch(fail);
+                                  },
+                                });
+                            })
                             .catch(fail)
                         }
                       >

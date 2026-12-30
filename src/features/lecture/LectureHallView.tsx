@@ -1,56 +1,50 @@
+import { ArchiveLessonModal } from './ArchiveLessonModal';
+import { activeLessons, useLessonChanges } from './useLessonChanges';
 import { useState } from 'react';
 import { Plus, Upload, Play, PenLine, BookOpen, Search } from 'lucide-react';
 import { B, useLoad, useNav, useTask, Modal, toast, type Route } from '../../lib/ui';
-import { callCommand } from '../../lib/tauriApi';
+import { callCommand, listLessonsWithPreview } from '../../lib/tauriApi';
 import { ART, chapterArt } from '../../assets/art/manifest';
 import { SlideRenderer } from './SlideRenderer';
 import { createLesson } from './lessonData';
 import { asData } from './pptxExport';
 import { ExportDialog } from './ExportDialog';
 import { HandoutPreviewModal } from './HandoutPreviewModal';
-import type { Lesson, ExternalDeck, LessonDetail } from '../../types/contracts';
+import type { LessonPreview, Lesson, ExternalDeck, LessonDetail } from '../../types/contracts';
 
-type Archive = Lesson | ExternalDeck;
+type Archive = LessonPreview | ExternalDeck;
 const date = (a: Archive) => ('file_type' in a ? a.deck_date : a.lesson_date);
 const reviewed = (a: Archive) => !!(a.reflection_next || a.reflection_resonance || a.reflection_unclear);
-function Cover({ lesson }: { lesson: Lesson }) {
-  const { data, pending } = useLoad(
-    () => callCommand('get_lesson_detail', { lessonId: lesson.id }),
-    [lesson.id, lesson.updated_at],
-  );
-  return data ? (
-    data.blocks[0] ? (
-      <SlideRenderer block={data.blocks[0]} />
-    ) : (
-      <div className="book">{lesson.title}</div>
-    )
+function Cover({ lesson }: { lesson: LessonPreview }) {
+  return lesson.cover_block ? (
+    <SlideRenderer block={{ ...lesson.cover_block, ruby_items: [] }} />
   ) : (
-    pending
+    <div className="book" aria-hidden="true">
+      濠上 · 庄子共读
+    </div>
   );
 }
-export function Current({ lesson, home = false }: { lesson: Lesson; home?: boolean }) {
+export function Current({
+  lesson,
+  home = false,
+  reload,
+}: {
+  lesson: LessonPreview;
+  home?: boolean;
+  reload: () => void;
+}) {
   const { go } = useNav();
-  const { data, pending } = useLoad(
-    () => callCommand('get_lesson_detail', { lessonId: lesson.id }),
-    [lesson.id],
-  );
+  const [archive, show] = useState(false);
   const edit = () => go({ page: 'slides', id: lesson.id });
   return (
     <article className="current paper-surface">
       <button className="preview" onClick={edit}>
-        {data ? (
-          data.blocks[0] ? (
-            <SlideRenderer block={data.blocks[0]} />
-          ) : (
-            <div className="book">{lesson.title}</div>
-          )
-        ) : (
-          pending
-        )}
+        <Cover lesson={lesson} />
       </button>
       <div className="description stack">
         <div className="eyebrow">
-          {lesson.lesson_date}　 ·　 {data?.blocks.length ?? '…'} 页
+          {lesson.lesson_date}　 ·　 {lesson.block_count} 页{' '}
+          {lesson.source === 'agent' && <span className="pill pill-accent">AI 协作草稿</span>}
         </div>
         <h3>{lesson.title}</h3>
         {lesson.core_takeaway && <p className="quiet">{lesson.core_takeaway}</p>}
@@ -60,14 +54,28 @@ export function Current({ lesson, home = false }: { lesson: Lesson; home?: boole
           </B>
           <B
             kind="secondary"
-            disabled={!data?.blocks.length}
+            disabled={!lesson.block_count}
             icon={Play}
             onClick={() => go({ page: 'present', id: lesson.id })}
           >
             {home ? '开始讲课' : '播放并共享'}
           </B>
+          <B kind="soft" onClick={() => show(true)}>
+            ✓ 已上完课 · 归档
+          </B>
         </div>
       </div>
+      {archive && (
+        <ArchiveLessonModal
+          lesson={lesson}
+          count={lesson.block_count}
+          close={() => show(false)}
+          done={() => {
+            show(false);
+            reload();
+          }}
+        />
+      )}
     </article>
   );
 }
@@ -75,17 +83,19 @@ export function LectureHallView({ route }: { route?: Route }) {
   const { go } = useNav(),
     { busy, run } = useTask();
   const { data, pending, reload } = useLoad(async () => {
-    const [all, old] = await Promise.all([
-      callCommand('list_lessons'),
-      callCommand('list_external_decks'),
-    ]);
+    const [all, old] = await Promise.all([listLessonsWithPreview(), callCommand('list_external_decks')]);
     return {
-      active: all.filter((l) => l.status !== 'completed'),
+      active: activeLessons(all),
+      next: all
+        .filter((l) => l.status === 'completed')
+        .sort((a, b) => (b.completed_at ?? '').localeCompare(a.completed_at ?? ''))[0]
+        ?.reflection_next?.trim(),
       library: [...all.filter((l) => l.status === 'completed'), ...old].sort((a, b) =>
         date(b).localeCompare(date(a)),
       ),
     };
   });
+  useLessonChanges(reload);
   const [filter, set] = useState(0),
     [q, search] = useState(''),
     [modal, show] = useState(route?.importDeck ? 'import' : route?.create ? 'create' : ''),
@@ -141,11 +151,22 @@ export function LectureHallView({ route }: { route?: Route }) {
         {!data ? (
           pending
         ) : data.active.length ? (
-          <div className="active-books">
-            {data.active.map((l) => (
-              <Current key={l.id} lesson={l} />
-            ))}
-          </div>
+          <>
+            {data.active.length > 1 && <h3>本周重点备课</h3>}
+            <div className="active-books">
+              <Current key={data.active[0].id} lesson={data.active[0]} reload={reload} />
+            </div>
+            {data.active.length > 1 && (
+              <>
+                <h3 className="quiet">其他备课草稿</h3>
+                <div className="active-books">
+                  {data.active.slice(1).map((l) => (
+                    <Current key={l.id} lesson={l} reload={reload} />
+                  ))}
+                </div>
+              </>
+            )}
+          </>
         ) : (
           <B onClick={() => show('create')}>从一张新课件开始 →</B>
         )}
@@ -165,23 +186,43 @@ export function LectureHallView({ route }: { route?: Route }) {
         </div>
         <div className="shelf">
           {list?.map((a) => (
-            <button key={a.id} onClick={() => pick(a.id)}>
-              {'file_type' in a ? (
-                <div
-                  className="book"
-                  style={{ backgroundImage: 'url(' + chapterArt(a.chapter_id) + ')' }}
+            <article key={a.id}>
+              <button className="shelf-cover" onClick={() => pick(a.id)}>
+                {'file_type' in a ? (
+                  <div
+                    className="book"
+                    style={{ backgroundImage: 'url(' + chapterArt(a.chapter_id) + ')' }}
+                  >
+                    <span>{a.title}</span>
+                  </div>
+                ) : (
+                  <Cover lesson={a} />
+                )}
+                <h3>
+                  {!('file_type' in a) && <i className="seal">已讲</i>} {a.title}
+                </h3>
+                <small>
+                  {date(a)}　·　
+                  {'file_type' in a ? a.file_type.toUpperCase() : '濠上制作 · ' + a.block_count + ' 页'}{' '}
+                  {reviewed(a) && ' · 已复盘'}
+                </small>
+              </button>
+              {!('file_type' in a) && (
+                <B
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () =>
+                      go({
+                        page: 'slides',
+                        id: (await callCommand('duplicate_lesson', { lessonId: a.id })).lesson.id,
+                      }),
+                    )
+                  }
                 >
-                  <span>{a.title}</span>
-                </div>
-              ) : (
-                <Cover lesson={a} />
+                  复制为新草稿
+                </B>
               )}
-              <h3>{a.title}</h3>
-              <small>
-                {date(a)}　·　{'file_type' in a ? a.file_type.toUpperCase() : '濠上制作'}{' '}
-                {reviewed(a) && ' · 已复盘'}
-              </small>
-            </button>
+            </article>
           ))}
         </div>
         {list && !list.length && (
@@ -202,12 +243,15 @@ export function LectureHallView({ route }: { route?: Route }) {
               run(async () => {
                 const title = String(f.get('title')).trim();
                 if (!title) return;
-                const id = await createLesson({
-                  title,
-                  template: f.get('template') as Lesson['template'],
-                  lesson_date: String(f.get('date')) || undefined,
-                  include_carryover: f.has('carry'),
-                });
+                const id = await createLesson(
+                  {
+                    title,
+                    template: f.get('template') as Lesson['template'],
+                    lesson_date: String(f.get('date')) || undefined,
+                    include_carryover: f.has('carry'),
+                  },
+                  f.has('plan') ? data?.next : undefined,
+                );
                 go({ page: 'slides', id });
               });
             }}
@@ -220,6 +264,12 @@ export function LectureHallView({ route }: { route?: Route }) {
               <option value="quote">读金句</option>
               <option value="life_topic">生活话题</option>
             </select>
+            {data?.next && (
+              <label className="wash">
+                <input type="checkbox" name="plan" />
+                带入讲师提醒 · 上次想接着讲的「{data.next}」
+              </label>
+            )}
             <label>
               <input type="checkbox" name="carry" />
               接上上次「留到下次」的内容

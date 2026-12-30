@@ -1,0 +1,479 @@
+import { isPublicBlock, toPublicProjection } from './handoutExport';
+import skill from '../../src-tauri/src/agent/skill.md?raw';
+import type {
+  AgentBridgeStatus,
+  Args,
+  LessonDetail,
+  LinkedBlock,
+  LessonPreview,
+  AuditedPublicLesson,
+} from '../types/contracts';
+// Development only. Browser reading positions are isolated from the desktop database.
+import raw from '../../src-tauri/data/zhuangzi_refs_33.json?raw';
+import titlesRaw from '../../src-tauri/data/section_titles_162.json?raw';
+import ruby from '../../src-tauri/data/ruby.tsv?raw';
+import type { Chapter, Commands, Note, Passage, Settings } from '../types/contracts';
+
+type Reading = {
+  original: string;
+  plain_translation: string;
+  annotations: Passage['builtin_annotations'];
+};
+const source: (Pick<Chapter, 'id' | 'title' | 'order_index'> & { passages: Reading[] })[] =
+  JSON.parse(raw);
+const titles: Record<string, string> = JSON.parse(titlesRaw);
+const terms = ruby
+  .trim()
+  .split(/\r?\n/)
+  .map((line) => {
+    const [term, pinyin, gloss] = line.split(/\s+/);
+    return { term, pinyin: pinyin.replaceAll('_', ' '), gloss };
+  });
+
+// Match the nine stable 养生主 anchors in seed_zhuangzi.rs.
+const yang = source.find((c) => c.id === 'ch_03')!.passages;
+const ending = yang.pop()!;
+yang.at(-1)!.original += ending.original;
+yang.at(-1)!.plain_translation += ending.plain_translation;
+yang.at(-1)!.annotations.push(...ending.annotations);
+yang[2].original = yang[2].original.replace(/』$/, '');
+yang[3].original = yang[3].original.replace(/^『……|』$/g, '');
+yang.splice(4, 0, {
+  original:
+    '虽然，每至于族，吾见其难为，怵然为戒，视为止，行为迟。动刀甚微，謋然已解，如土委地。提刀而立，为之四顾，为之踌躇满志，善刀而藏之。』',
+  plain_translation:
+    '即便如此，每逢筋骨交错的地方，我看出下刀不易，就警觉起来，目光停在那里，动作也慢下来。刀只轻轻一动，骨肉便豁然分开，像泥土一样散落在地。我提刀站定，环顾四周，心满意足，擦好刀收了起来。',
+  annotations: [{ term: '怵然', text: '警惕戒慎的样子。' }],
+});
+yang.splice(6, 0, {
+  original:
+    '公文轩见右师而惊曰：‘是何人也？恶乎介也？天与，其人与？’曰：‘天也，非人也。天之生是使独也，人之貌有与也。以是知其天也，非人也。’',
+  plain_translation:
+    '公文轩见到右师，惊讶地说：「这是什么人呀？怎么只有一只脚？是天生的，还是人为的？」回答说：「是天，不是人。天生他就让他独足，常人的形体则是双足相配。由此知道这是天的安排，不是人的作为。」',
+  annotations: [{ term: '右师', text: '官名，此处代指担任这一官职的人。' }],
+});
+
+const chapters: Chapter[] = source.map(({ id, title, order_index, passages }) => ({
+  id,
+  title,
+  order_index,
+  division: order_index <= 7 ? '内篇' : order_index <= 22 ? '外篇' : '杂篇',
+  passage_count: passages.length,
+  interpretation_count: 0,
+  annotation_count: 0,
+}));
+const passages: Passage[] = source.flatMap((c) =>
+  c.passages.map((r, i) => {
+    const id = c.id + '_p' + String(i + 1).padStart(3, '0');
+    return {
+      id,
+      order_index: i + 1,
+      chapter_id: c.id,
+      original: r.original,
+      section_title: titles[id],
+      builtin_plain: r.plain_translation,
+      builtin_annotations: r.annotations,
+      content_traditional: '',
+      ruby_items: terms.filter((t) => r.original.includes(t.term)),
+      annotations: [],
+      interpretation: null,
+      reference_count: 0,
+      note_count: 0,
+    };
+  }),
+);
+const key = 'haoshang.preview.position';
+const settings: Settings = {
+  theme: 'moon_white',
+  font_size: 'standard',
+  font_family: 'serif',
+  line_height: 'standard',
+  show_ruby: true,
+  traditional: false,
+  ai_base_url: '',
+  ai_key_configured: false,
+  ai_model: '',
+  last_chapter_id: 'ch_01',
+  last_passage_id: null,
+  ...JSON.parse(localStorage.getItem(key) ?? '{}'),
+};
+let notes: Note[] = [];
+
+const now = () => new Date().toISOString();
+let bridge: AgentBridgeStatus = {
+  enabled: false,
+  running: false,
+  port: null,
+  base_url: null,
+  token: null,
+  discovery_path: '',
+  recent_logs: [],
+  scopes: {
+    read_canon_and_templates: true,
+    read_basket: true,
+    read_my_interpretations: false,
+    read_my_notes: false,
+    write_new_drafts: true,
+    update_existing_drafts: false,
+  },
+};
+const library: LessonDetail[] = [];
+function newLesson(
+  input: Args<'create_lesson'>['input'],
+  id: string = crypto.randomUUID(),
+  pages: LinkedBlock[] = [],
+): LessonDetail {
+  const lesson: LessonDetail['lesson'] = {
+    title: input.title,
+    id,
+    template: input.template,
+    lesson_date: input.lesson_date || now().slice(0, 10),
+    core_takeaway: input.core_takeaway ?? '',
+    created_at: now(),
+    updated_at: now(),
+    revision: 1,
+    status: 'draft',
+    source: 'user',
+    completed_at: null,
+    snapshot_json: null,
+    reflection_resonance: '',
+    reflection_unclear: '',
+    reflection_next: '',
+  };
+  const blocks = pages.map((b, i) => ({
+    ...b,
+    id: crypto.randomUUID(),
+    lesson_id: id,
+    order_index: i + 1,
+  }));
+  const d = { lesson, blocks };
+  library.unshift(d);
+  return d;
+}
+function page(lesson_id: string, order_index: number): LinkedBlock {
+  return {
+    id: crypto.randomUUID(),
+    lesson_id,
+    order_index,
+    layout: 'plain',
+    bg_theme: 'paper_plain',
+    block_type: 'interpretation',
+    priority: 'must',
+    title: '',
+    subtitle: '',
+    content: '',
+    speaker_notes: '',
+    show_in_handout: true,
+    passage_id: null,
+    note_id: null,
+    original: null,
+    ruby_items: [],
+    interpretation_content: null,
+    note_content: null,
+  };
+}
+const demo = newLesson({ title: '庖丁解牛', template: 'fable' }, 'demo');
+demo.blocks.push(
+  {
+    ...page('demo', 1),
+    layout: 'cover',
+    bg_theme: 'distant_hills',
+    title: '庖丁解牛',
+    subtitle: '养生主 · 游刃有余',
+  },
+  {
+    ...page('demo', 2),
+    title: '一起想想',
+    content: '生活中，你有没有过游刃有余的时刻？',
+    priority: 'optional',
+  },
+  { ...page('demo', 3), title: '留一点空隙', content: '依乎天理，因其固然。' },
+);
+function get(id: unknown, editable = false) {
+  const d = library.find((d) => d.lesson.id === id);
+  if (!d) throw Error('找不到课件');
+  if (editable && d.lesson.status === 'completed') throw Error('已归档的课件不能修改');
+  return d;
+}
+function changed(d: LessonDetail, action: 'created' | 'updated' | 'archived' = 'updated') {
+  const l = d.lesson;
+  l.updated_at = now();
+  l.revision = (l.revision ?? 0) + 1;
+  window.dispatchEvent(
+    new CustomEvent('lesson:changed', {
+      detail: { action, lessonId: l.id, title: l.title, source: l.source },
+    }),
+  );
+  return structuredClone(d);
+}
+export function previewCommand(command: keyof Commands, args: Record<string, unknown> = {}): unknown {
+  const chapterId = args.chapterId ?? settings.last_chapter_id;
+  const chapter = chapters.find((c) => c.id === chapterId);
+  const parts = passages.filter((p) => p.chapter_id === chapterId);
+  const latest = library
+    .filter((d) => d.lesson.completed_at)
+    .sort((a, b) => b.lesson.completed_at!.localeCompare(a.lesson.completed_at!))[0];
+  switch (command) {
+    case 'get_app_version':
+      return '0.3.0';
+    case 'get_agent_bridge_status':
+      return structuredClone(bridge);
+    case 'configure_agent_bridge': {
+      const { enabled, scopes, rotateToken } = args as Args<'configure_agent_bridge'>;
+      bridge = {
+        ...bridge,
+        scopes,
+        enabled,
+        running: enabled,
+        port: enabled ? 17432 : null,
+        base_url: enabled ? 'http://127.0.0.1:17432' : null,
+        token: enabled ? (!rotateToken && bridge.token) || 'preview-' + crypto.randomUUID() : null,
+      };
+      return structuredClone(bridge);
+    }
+    case 'export_agent_skill_file': {
+      const a = document.createElement('a');
+      a.download = 'haoshang-ppt-agent-SKILL.md';
+      a.href = 'data:text/markdown;charset=utf-8,' + encodeURIComponent(skill);
+      a.click();
+      return { path: a.download, prompt_snippet: '请先读取濠上 schema。' };
+    }
+    case 'list_external_decks':
+      return [];
+    case 'list_lessons_with_preview':
+      return structuredClone(
+        library.map(
+          ({ lesson, blocks }) =>
+            ({
+              ...lesson,
+              revision: lesson.revision ?? 1,
+              source: lesson.source ?? 'user',
+              block_count: blocks.length,
+              cover_block: blocks.find(isPublicBlock) ?? blocks[0] ?? null,
+            }) satisfies LessonPreview,
+        ),
+      );
+    case 'get_lesson_detail':
+      return structuredClone(get(args.lessonId));
+    case 'create_lesson': {
+      const input = args.input as Args<'create_lesson'>['input'];
+      const carry = input.include_carryover
+        ? latest?.blocks
+            .filter((b) => b.priority === 'next_time')
+            .map((b) => ({ ...b, priority: 'optional' as const }))
+        : [];
+      const d = newLesson(input, undefined, carry);
+      if (input.template !== 'blank')
+        d.blocks.unshift({ ...page(d.lesson.id, 0), layout: 'cover', title: input.title });
+      return changed(d, 'created');
+    }
+    case 'duplicate_lesson': {
+      const { lesson, blocks } = get(args.lessonId);
+      return changed(
+        newLesson(
+          {
+            ...lesson,
+            title: String(args.newTitle || lesson.title + '（副本）'),
+            lesson_date: undefined,
+          },
+          undefined,
+          blocks,
+        ),
+        'created',
+      );
+    }
+    case 'update_lesson': {
+      const input = args.input as Args<'update_lesson'>['input'];
+      const d = get(input.id, true);
+      Object.assign(d.lesson, input);
+      return changed(d);
+    }
+    case 'upsert_lesson_block': {
+      const input = args.input as Args<'upsert_lesson_block'>['input'];
+      const d = get(input.lesson_id, true);
+      const b = d.blocks.find((b) => b.id === input.id) ?? page(input.lesson_id, d.blocks.length + 1);
+      if (!d.blocks.includes(b)) d.blocks.push(b);
+      Object.assign(b, {
+        ...input,
+        id: b.id,
+        order_index: input.order_index ?? b.order_index,
+        show_in_handout: input.block_type !== 'reminder' && input.show_in_handout,
+      });
+      changed(d);
+      return { ...b };
+    }
+    case 'delete_lesson_block': {
+      const d = get(library.find((d) => d.blocks.some((b) => b.id === args.id))?.lesson.id, true);
+      d.blocks = d.blocks.filter((b) => b.id !== args.id);
+      changed(d);
+      return null;
+    }
+    case 'reorder_lesson_blocks': {
+      const d = get(args.lessonId, true);
+      d.blocks = (args.blockIds as string[]).map((id, i) => ({
+        ...d.blocks.find((b) => b.id === id)!,
+        order_index: i + 1,
+      }));
+      changed(d);
+      return null;
+    }
+    case 'save_lesson_reflection':
+    case 'archive_lesson_with_reflection': {
+      const archive = command === 'archive_lesson_with_reflection';
+      const d = get(args.lessonId, archive);
+      const l = d.lesson;
+      l.reflection_resonance = String(args.resonance ?? l.reflection_resonance);
+      l.reflection_unclear = String(args.unclear ?? l.reflection_unclear);
+      l.reflection_next = String(args.nextPlan ?? l.reflection_next);
+      if (!archive) {
+        changed(d);
+        return null;
+      }
+      l.status = 'completed';
+      l.completed_at = now();
+      l.snapshot_json = JSON.stringify(d);
+      return changed(d, 'archived');
+    }
+    case 'get_audited_handout': {
+      const { lesson, blocks } = get(args.lessonId);
+      const pub = toPublicProjection(blocks);
+      const hits = pub
+        .filter((b) => [b.content, b.title, b.subtitle].join('').includes('〔受限示例〕'))
+        .map((b) => ({
+          block_index: blocks.findIndex((x) => x.id === b.id) + 1,
+          title: b.title,
+          source: '受限示例',
+          fragment: '正文〔敏感片段已遮蔽〕',
+        }));
+      return {
+        title: lesson.title,
+        goal: lesson.core_takeaway,
+        share_date: lesson.lesson_date,
+        blocks: hits.length ? [] : pub,
+        hidden_count: blocks.length - pub.length,
+        blocked_matches: hits,
+      } satisfies AuditedPublicLesson;
+    }
+    case 'sync_live_presentation':
+    case 'close_audience_window':
+      return null;
+    case 'global_search': {
+      const q = String(args.query);
+      return {
+        passages: passages
+          .filter((p) => p.original.includes(q))
+          .map((p) => ({ ...p, chapter_title: chapters.find((c) => c.id === p.chapter_id)?.title })),
+        notes: notes.filter((n) => n.content.includes(q)),
+        interpretations: [],
+        lessons: library.map((d) => d.lesson).filter((l) => l.title.includes(q)),
+      };
+    }
+    case 'toggle_note_basket':
+      notes = notes.map((n) =>
+        n.id === args.id ? { ...n, in_weekly_basket: !!args.inWeeklyBasket } : n,
+      );
+      return null;
+
+    case 'get_app_settings':
+      return { ...settings };
+    case 'update_app_settings':
+      Object.assign(settings, args.patch);
+      return { ...settings };
+    case 'list_chapters':
+      return chapters;
+    case 'get_passage_studio': {
+      const passage = passages.find((p) => p.id === args.passageId);
+      if (!passage) throw new Error('找不到小节');
+      return {
+        passage,
+        interpretation: passage.interpretation,
+        builtin_references: [],
+        reference_sources: [],
+        reference_entries: [],
+        versions: [],
+        notes: notes.filter((n) => n.passage_id === passage.id),
+      } satisfies Commands['get_passage_studio']['result'];
+    }
+    case 'get_chapter_detail':
+      return { chapter, passages: parts };
+    case 'update_reading_position': {
+      const passageId = args.passageId ?? null;
+      if (!chapter || (passageId !== null && !parts.some((p) => p.id === passageId)))
+        throw new Error('篇目与小节不匹配');
+      const pos = { last_chapter_id: chapter.id, last_passage_id: passageId };
+      localStorage.setItem(key, JSON.stringify(pos));
+      Object.assign(settings, pos);
+      return null;
+    }
+    case 'get_home_summary':
+      return {
+        last_chapter: chapter,
+        last_passage: parts.find((p) => p.id === settings.last_passage_id) ?? parts[0],
+        recent_notes: notes.slice(0, 5),
+        current_lesson: library.find((d) => d.lesson.status !== 'completed')?.lesson ?? null,
+        last_lesson_carryover: latest
+          ? {
+              lesson_id: latest.lesson.id,
+              title: latest.lesson.title,
+              reflection_next: latest.lesson.reflection_next,
+              blocks: latest.blocks.filter((b) => b.priority === 'next_time'),
+            }
+          : null,
+        basket_count: notes.filter((n) => n.in_weekly_basket).length,
+      };
+    case 'list_notes': {
+      const id = (args.filter as { passage_id?: string })?.passage_id;
+      const filter = args.filter as Args<'list_notes'>['filter'];
+      return notes.filter(
+        (n) =>
+          (!id || n.passage_id === id) &&
+          (!filter?.in_weekly_basket || n.in_weekly_basket) &&
+          (!filter?.query || (n.title + n.content).includes(filter.query)),
+      );
+    }
+    case 'upsert_note': {
+      const input = args.input as Commands['upsert_note']['args']['input'];
+      const now = new Date().toISOString();
+      const note = {
+        title: '',
+        tags: [],
+        passage_id: null,
+        in_weekly_basket: false,
+        ...input,
+        id: input.id ?? crypto.randomUUID(),
+        annotation_id: null,
+        created_at: now,
+        updated_at: now,
+      };
+      notes = [note, ...notes.filter((n) => n.id !== note.id)];
+      for (const p of passages) p.note_count = notes.filter((n) => n.passage_id === p.id).length;
+      return note;
+    }
+    case 'upsert_annotation': {
+      const input = args.input as Commands['upsert_annotation']['args']['input'];
+      const p = passages.find((p) => p.id === input.passage_id);
+      if (!p) throw new Error('找不到小节');
+      const item = {
+        prefix_text: '',
+        suffix_text: '',
+        ...input,
+        id: input.id ?? crypto.randomUUID(),
+        resolution: {
+          status: 'exact' as const,
+          start_offset: input.start_offset,
+          end_offset: input.end_offset,
+        },
+      };
+      p.annotations = [...p.annotations.filter((a) => a.id !== item.id), item];
+      return item;
+    }
+    case 'delete_annotation':
+      for (const p of passages) p.annotations = p.annotations.filter((a) => a.id !== args.id);
+      return null;
+    case 'update_passage_section_title':
+      passages.find((p) => p.id === args.passageId)!.section_title = String(args.sectionTitle);
+      return null;
+    default:
+      throw new Error('此操作请在桌面版使用');
+  }
+}
