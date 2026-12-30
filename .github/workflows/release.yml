@@ -55,3 +55,38 @@ jobs:
             - 已安装用户可在软件右上角「设置 → 检查更新」一键下载更新并自动重启。
           releaseDraft: false
           prerelease: false
+
+      - name: Ensure latest.json updater manifest is published
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if (-not $tag.StartsWith("v")) { exit 0 }
+          $ver = $tag.TrimStart("v")
+          $repo = "${{ github.repository }}"
+          $assets = gh release view $tag --repo $repo --json assets --jq '[.assets[].name]' | ConvertFrom-Json
+          if ($assets -contains "latest.json") {
+            Write-Host "latest.json already uploaded."
+            exit 0
+          }
+          $exeName = $assets | Where-Object { $_ -like "*_x64-setup.exe" } | Select-Object -First 1
+          $sigName = "$exeName.sig"
+          if (-not $exeName -or -not ($assets -contains $sigName)) {
+            throw "Expected NSIS exe and .sig asset not found in release $tag"
+          }
+          $sigFile = Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*.exe.sig" | Select-Object -First 1
+          $sig = (Get-Content -Raw -Path $sigFile.FullName).Trim()
+          $manifest = @{
+            version = $ver
+            notes = "濠上 $tag 已发布，可在设置中一键安装并自动重启。"
+            pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = @{
+              "windows-x86_64" = @{
+                signature = $sig
+                url = "https://github.com/$repo/releases/download/$tag/$exeName"
+              }
+            }
+          } | ConvertTo-Json -Depth 5
+          [System.IO.File]::WriteAllText("latest.json", $manifest, (New-Object System.Text.UTF8Encoding($false)))
+          gh release upload $tag latest.json --repo $repo --clobber
