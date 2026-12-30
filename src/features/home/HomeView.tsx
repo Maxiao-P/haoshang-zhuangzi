@@ -5,6 +5,7 @@ import { B, useNav, useLoad, formatNoteSource, noteTypes } from '../../lib/ui';
 import { callCommand, listLessonsWithPreview } from '../../lib/tauriApi';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import { Current } from '../lecture/LectureHallView';
+import { HomeColophon } from '../../components/CreatorColophon';
 function greeting() {
   const d = new Date(),
     h = d.getHours();
@@ -158,6 +159,7 @@ export function HomeView() {
             )) ?? chapters.pending}
         </div>
       </section>
+      <HomeColophon onOpenAbout={() => open('settings')} />
     </div>
   );
 }

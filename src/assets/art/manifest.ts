@@ -14,6 +14,7 @@ import slidePine from './d03-slide-pine.png';
 import slideFish from './d04-slide-fish.png';
 import emptyFish from './e01-empty-fish.png';
 import emptyBasket from './e02-empty-basket.png';
+import creatorAvatar from './creator-avatar.webp';
 
 import c04Renjianshi from './c04-renjianshi.webp';
 import c05Dechongfu from './c05-dechongfu.webp';
@@ -59,6 +60,7 @@ export const ART = {
   slideFish,
   emptyFish,
   emptyBasket,
+  creatorAvatar,
   renjianshi: c04Renjianshi,
   dechongfu: c05Dechongfu,
   dazongshi: c06Dazongshi,

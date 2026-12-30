@@ -1,4 +1,5 @@
 import { AgentPanel } from './AgentPanel';
+import { SettingsColophon } from '../../components/CreatorColophon';
 import { Archive, FolderOpen, Save, Plug, RefreshCw, Download } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { B, Modal, useTask, toast } from '../../lib/ui';
@@ -194,6 +195,8 @@ export function SettingsModal({ close }: { close: () => void }) {
         </B>
       </div>
       {result && <p role="status">{result}</p>}
+      <hr />
+      <SettingsColophon version={currentVersion} />
     </Modal>
   );
 }

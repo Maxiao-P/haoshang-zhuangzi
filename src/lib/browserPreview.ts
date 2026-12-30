@@ -228,7 +228,7 @@ export function previewCommand(command: keyof Commands, args: Record<string, unk
     .sort((a, b) => b.lesson.completed_at!.localeCompare(a.lesson.completed_at!))[0];
   switch (command) {
     case 'get_app_version':
-      return '0.3.1';
+      return '0.3.2';
     case 'get_agent_bridge_status':
       return structuredClone(bridge);
     case 'configure_agent_bridge': {
