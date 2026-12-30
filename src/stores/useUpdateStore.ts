@@ -16,7 +16,7 @@ interface UpdateState {
 }
 
 export const useUpdateStore = create<UpdateState>((set, get) => ({
-  currentVersion: '0.3.5',
+  currentVersion: '0.3.6',
   checking: false,
   installing: false,
   result: null,
