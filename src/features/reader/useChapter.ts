@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { chapterArt } from '../../assets/art/manifest';
 import { callCommand } from '../../lib/tauriApi';
 import { useLoad } from '../../lib/ui';
@@ -60,10 +60,10 @@ export function useChapter(chapter: string | undefined, id: string | undefined, 
   const [attempt, retry] = useState(0);
   const [error, setError] = useState<unknown>();
   const current = shown?.detail.chapter.id;
-  const reload = () => {
+  const reload = useCallback(() => {
     if (current) library.invalidate(current);
     retry((n) => n + 1);
-  };
+  }, [current, library]);
   useLayoutEffect(() => {
     if (current) library.invalidate(current);
   }, [revision, library]);

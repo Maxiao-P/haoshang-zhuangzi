@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReaderView } from '../features/reader/ReaderView';
 import { App } from '../App';
-import { formatPassageTitle } from '../features/reader/useReadingAnchor';
+import { formatPassageTitle, useReadingAnchor } from '../features/reader/useReadingAnchor';
 import { previewCommand } from '../lib/browserPreview';
 import type { Chapter, Commands, Note } from '../types/contracts';
 
@@ -94,35 +94,124 @@ it('点击正文同步伴读，选区、注音和内部操作不切段，菜单�
   expect(invoke.mock.calls.filter(([name]) => name === 'update_reading_position')).toHaveLength(1);
 });
 
-it('手动模式、70px 点击保护、容器锚线、双向滞回和首尾兜底', async () => {
+it('同篇异步重建段落后仅测量新节点', async () => {
+  function Roll({ version }: { version: number }) {
+    const { roll, active } = useReadingAnchor('same');
+    return (
+      <article ref={roll} data-active={active}>
+        <div key={version}>
+          <section className="passage" id="first" />
+          <section className="passage" id={'second-' + version} />
+        </div>
+      </article>
+    );
+  }
+  const { container, rerender } = render(<Roll version={1} />);
+  const root = container.querySelector('article')!;
+  const stale = vi.spyOn(root.querySelector('section')!, 'getBoundingClientRect');
+  rerender(<Roll version={2} />);
+  Object.defineProperties(root, { clientHeight: { value: 500 }, scrollHeight: { value: 1000 } });
+  root.querySelectorAll('section').forEach((p, i) =>
+    vi.spyOn(p, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 500 * i - 450, 600, 500)),
+  );
+  root.scrollTop = 450;
+  fireEvent.scroll(root);
+  await waitFor(() => expect(root.dataset.active).toBe('second-2'));
+  expect(stale).not.toHaveBeenCalled();
+});
+
+async function shortReader() {
+  invoke.mockImplementation(async (name: keyof Commands, args) => {
+    const result = previewCommand(name, args);
+    if (name !== 'get_chapter_detail') return result;
+    const detail = result as Commands['get_chapter_detail']['result'];
+    return { ...detail, passages: detail.passages.slice(0, 6) };
+  });
   const { root, parts, active } = await reader();
-  Object.defineProperties(root, { clientHeight: { value: 500 }, scrollHeight: { value: 2500 } });
+  Object.defineProperties(root, { clientHeight: { value: 500 }, scrollHeight: { value: 920 } });
   vi.spyOn(root, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 600, 500));
   parts.forEach((p, i) =>
-    vi
-      .spyOn(p, 'getBoundingClientRect')
-      .mockImplementation(() => new DOMRect(0, 100 + 300 * i - root.scrollTop, 600, 300)),
+    vi.spyOn(p, 'getBoundingClientRect')
+      .mockImplementation(() => new DOMRect(0, 200 + 120 * i - root.scrollTop, 600, 120)),
   );
-  async function scroll(top: number, expected: number) {
+  Object.assign(root, { scrollTo: vi.fn(({ top }: ScrollToOptions) => { root.scrollTop = top!; }) });
+  async function scroll(top: number) {
     root.scrollTop = top;
     fireEvent.scroll(root);
-    await act(async () => {
-      await new Promise(requestAnimationFrame);
-    });
+    await act(async () => { await new Promise(requestAnimationFrame); });
+    return active();
+  }
+  return { root, parts, active, scroll };
+}
+
+it('六个短节在有限的滚动空间内双向逐节激活', async () => {
+  const { scroll } = await shortReader();
+  const trace: number[] = [];
+  for (let top = 0; top <= 420; top += 15) {
+    const id = await scroll(top);
+    if (id !== trace.at(-1)) trace.push(id);
+  }
+  expect(trace).toEqual([1, 2, 3, 4, 5, 6]);
+  for (let top = 420; top >= 0; top -= 15) {
+    const id = await scroll(top);
+    if (id !== trace.at(-1)) trace.push(id);
+  }
+  expect(trace.slice(6)).toEqual([5, 4, 3, 2, 1]);
+});
+
+it('跳至短节后继续滚动，交界处小幅折返保持选段', async () => {
+  const { root, scroll } = await shortReader();
+  fireEvent.click(screen.getByText('下一节'));
+  expect(root.scrollTo).toHaveBeenCalledWith({ top: 110, behavior: 'smooth' });
+  fireEvent(root, new Event('scrollend'));
+  expect(await scroll(170)).toBe(2);
+  expect(await scroll(185)).toBe(2);
+  expect(await scroll(225)).toBe(3);
+  for (const pos of [203, 195, 205, 190]) expect(await scroll(pos)).toBe(3);
+  expect(await scroll(178)).toBe(2);
+});
+
+it('点击保护不会在向下滚动时倒退，手动模式冻结选择', async () => {
+  const { parts, scroll } = await shortReader();
+  fireEvent.click(parts[2]);
+  for (const pos of [2, 56, 90, 160, 235]) expect(await scroll(pos)).toBe(3);
+  expect(await scroll(315)).toBe(4);
+  fireEvent.click(screen.getByText('手动切换'));
+  expect(await scroll(420)).toBe(4);
+  fireEvent.click(screen.getByText('跟随滚动'));
+  expect(await scroll(418)).toBe(6);
+  expect(await scroll(0)).toBe(1);
+});
+
+it('合并的大幅滚轮逐帧跟进，只为稳定后的末节读取手记', async () => {
+  const { root, active } = await shortReader();
+  const frames: FrameRequestCallback[] = [];
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((fn) => frames.push(fn));
+  vi.spyOn(performance, 'now').mockReturnValue(100);
+  fireEvent.wheel(root, { deltaY: 420 });
+  root.scrollTop = 420;
+  fireEvent.scroll(root);
+  for (const expected of [2, 3, 4, 5, 6]) {
+    act(() => frames.shift()!(100));
     expect(active()).toBe(expected);
   }
-  fireEvent.click(parts[2]);
-  await scroll(70, 3);
-  await scroll(71, 1);
-  await scroll(170, 1);
-  await scroll(174, 2);
-  await scroll(112, 2);
-  await scroll(106, 1);
-  fireEvent.click(screen.getByText('手动切换'));
-  await scroll(2000, 1);
-  fireEvent.click(screen.getByText('跟随滚动'));
-  await scroll(1976, 8);
-  await scroll(24, 1);
+  expect(document.querySelector('.companion-copy h3')).toHaveTextContent('第 1 节');
+  await waitFor(() => expect(document.querySelector('.companion-copy h3')).toHaveTextContent('第 6 节'));
+  expect(invoke.mock.calls.filter(([name]) => name === 'list_notes')
+    .map(([, args]) => args.filter.passage_id)).toEqual(['ch_01_p001', 'ch_01_p006']);
+});
+
+it('跳转中途忽略旧 scrollend，滚轮可立即接管，静止后无 scrollend 也会解锁', async () => {
+  const { root, scroll } = await shortReader();
+  fireEvent.click(screen.getByText('下一节'));
+  expect(await scroll(20)).toBe(2);
+  fireEvent(root, new Event('scrollend'));
+  expect(await scroll(30)).toBe(2);
+  fireEvent.wheel(root, { deltaY: -20 });
+  expect(await scroll(10)).toBe(1);
+  fireEvent.click(screen.getByText('下一节'));
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
+  expect(await scroll(230)).toBe(3);
 });
 
 it('跳转锁、快捷键、输入焦点保护及过期手记响应', async () => {

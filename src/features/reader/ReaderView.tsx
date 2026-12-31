@@ -1,5 +1,5 @@
 import { plainSource } from '../../lib/sources';
-import { useEffect, useState, useLayoutEffect, useRef } from 'react';
+import { memo, useEffect, useState, useLayoutEffect, useRef } from 'react';
 import {
   BookOpen,
   Ellipsis,
@@ -54,7 +54,7 @@ function title(p: Passage) {
   return formatPassageTitle(p.section_title, p.original);
 }
 
-function Section({
+const Section = memo(function Section({
   bookTitle,
   chapterTitle,
   p,
@@ -65,7 +65,7 @@ function Section({
   bookTitle: string;
   chapterTitle: string;
   active: boolean;
-  focus: () => void;
+  focus: (id: string) => void;
   p: Passage;
   reload: () => void;
 }) {
@@ -137,7 +137,7 @@ function Section({
           window.getSelection()?.toString().trim()
         )
           return;
-        focus();
+        focus(p.id);
       }}
       className="passage stack"
     >
@@ -271,7 +271,7 @@ function Section({
       )}
     </section>
   );
-}
+});
 export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
   const { go, revision } = useNav();
   const [shelf, setShelf] = useState(false);
@@ -298,12 +298,12 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
 
   const { data, pending, reload, error } = useChapter(chapter, id, revision);
   const chapterId = data?.chapter.id;
-  const { roll, active, pick, jump, follow, setFollow } = useReadingAnchor(chapterId, data?.target);
+  const { roll, active, panelId, pick, jump, follow, setFollow } = useReadingAnchor(chapterId, data?.target);
   const current =
-    data?.passages.find((p) => p.id === active) ??
+    data?.passages.find((p) => p.id === panelId) ??
     data?.passages.find((p) => p.id === data.target) ??
     data?.passages[0];
-  const currentId = current?.id;
+  const currentId = data?.passages.find((p) => p.id === active)?.id ?? current?.id;
   const index = current && data ? data.passages.indexOf(current) : -1;
   const previous = data?.passages[index - 1];
   const next = data?.passages[index + 1];
@@ -532,7 +532,7 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
               p={p}
               reload={reload}
               active={p.id === currentId}
-              focus={() => pick(p.id)}
+              focus={pick}
             />
           ))}
           {turns(true)}

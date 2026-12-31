@@ -2256,12 +2256,7 @@ button, summary, [role='button'] {
     transform: scale(0.97);
     transition-duration: var(--dur-press);
   }
-  .passage::before {
-    transform-origin: top center;
-    transform: scaleY(0);
-    transition: transform var(--dur-enter) var(--ease-out), opacity var(--dur-ui) ease;
-  }
-  .passage[data-active='true']::before { transform: scaleY(1); }
+  .passage::before { transition: opacity 80ms ease-out; }
 }
 
 /* 单独定位每条消息，推挤和入场使用不同的合成层。 */
@@ -2310,9 +2305,11 @@ button, summary, [role='button'] {
   }
   .home-bottom { --enter-delay: var(--delay-middle); }
   .volumes { --enter-delay: var(--delay-shelf); }
-  .companion-copy {
-    --enter-time: var(--dur-feedback);
-    --enter-from: translateY(4px);
+  @media (prefers-reduced-motion: no-preference) {
+    .companion-copy {
+      transition: opacity 140ms var(--ease-out);
+      @starting-style { opacity: 0.68; }
+    }
   }
   .unfold {
     --enter-time: var(--dur-ui);
@@ -2345,7 +2342,7 @@ button, summary, [role='button'] {
   }
   .app-main > :is(.reader, .journal, .hall, .translation, .bookshelf),
   .home-bottom, .volumes,
-  .companion-copy, .unfold, .more > div,
+  .unfold, .more > div,
   .modal-backdrop:not([data-instant]) > .modal-panel, .drawer-panel,
   .toast-item, .slide[data-turn] {
     transition-property: opacity, transform;
