@@ -71,7 +71,7 @@ pub fn update_app_settings(c: &Connection, patch: V) -> Result<V> {
                 )?;
                 continue;
             }
-            "ai_key_configured" => continue,
+            "ai_key_configured" | "last_book_id" | "book_positions" => continue,
             "last_passage_id" if v.is_null() || v.is_string() => (),
             _ if s.get(k).is_some_and(|old| {
                 old.is_boolean() && v.is_boolean() || old.is_string() && v.is_string()
@@ -91,11 +91,17 @@ pub fn update_app_settings(c: &Connection, patch: V) -> Result<V> {
             setting(c, "last_chapter_id", &p["chapter_id"])?;
         }
     }
-    one(
-        c,
-        "SELECT id FROM chapters WHERE id=?",
-        [current["last_chapter_id"].as_str()],
-    )?;
+    if patch.get("last_chapter_id").is_some() || patch.get("last_passage_id").is_some() {
+        queries::update_reading_position(
+            c,
+            current["last_chapter_id"]
+                .as_str()
+                .ok_or("缺少篇目")?
+                .into(),
+            current["last_passage_id"].as_str().map(str::to_owned),
+        )?;
+        return get_app_settings(c);
+    }
     Ok(current)
 }
 fn read(path: &Path) -> Result<Connection> {

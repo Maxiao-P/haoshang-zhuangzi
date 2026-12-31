@@ -8,8 +8,15 @@ use crate::{
 use serde_json::Value as V;
 use tauri::State;
 #[tauri::command]
-pub fn list_chapters(store: State<'_, AppState>) -> Result<Vec<V>, String> {
-    store.query(queries::list_chapters)
+pub fn list_books(store: State<'_, AppState>) -> Result<Vec<V>, String> {
+    store.query(queries::list_books)
+}
+#[tauri::command]
+pub fn list_chapters(
+    store: State<'_, AppState>,
+    book_id: Option<String>,
+) -> Result<Vec<V>, String> {
+    store.query(|c| queries::list_chapters(c, book_id))
 }
 #[tauri::command]
 pub fn get_chapter_detail(store: State<'_, AppState>, chapter_id: String) -> Result<V, String> {
@@ -104,8 +111,12 @@ pub fn toggle_note_basket(
     store.query(|c| queries::toggle_note_basket(c, id, in_weekly_basket))
 }
 #[tauri::command]
-pub fn global_search(store: State<'_, AppState>, query: String) -> Result<V, String> {
-    store.query(|c| queries::global_search(c, query))
+pub fn global_search(
+    store: State<'_, AppState>,
+    query: String,
+    book_id: Option<String>,
+) -> Result<V, String> {
+    store.query(|c| queries::global_search(c, query, book_id))
 }
 #[tauri::command]
 pub fn get_home_summary(store: State<'_, AppState>) -> Result<V, String> {

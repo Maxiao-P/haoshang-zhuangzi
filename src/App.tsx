@@ -14,6 +14,7 @@ import { QuickNoteModal } from './components/QuickNoteModal';
 import { ReadingSettingsDrawer } from './components/ReadingSettingsDrawer';
 import { SettingsModal } from './features/settings/SettingsModal';
 import { HomeView } from './features/home/HomeView';
+import { BookshelfView } from './features/shelf/BookshelfView';
 import { ReaderView } from './features/reader/ReaderView';
 import { NotesView } from './features/notes/NotesView';
 import { TranslateStudio } from './features/studio/TranslateStudio';
@@ -24,6 +25,8 @@ function View({ route: r }: { route: Route }) {
   switch (r.page) {
     case 'home':
       return <HomeView />;
+    case 'shelf':
+      return <BookshelfView />;
     case 'reader':
       return <ReaderView chapter={r.chapter} id={r.id} />;
     case 'notes':
@@ -45,7 +48,8 @@ export function App() {
     [revision, tick] = useState(0),
     [visit, enter] = useState(0);
   const main = useRef<HTMLElement>(null);
-  const { loaded, loadSettings } = useSettingsStore();
+  const loaded = useSettingsStore((s) => s.loaded);
+  const loadSettings = useSettingsStore((s) => s.loadSettings);
   const { loadVersion, checkUpdate } = useUpdateStore();
   useEffect(() => {
     void loadSettings();
@@ -115,12 +119,13 @@ export function App() {
   }
   const guard = useRef<(() => Promise<boolean>) | undefined>(undefined);
   async function go(r: Route) {
-    if (guard.current && !(await guard.current())) return;
-    close();
     if (route.page === 'reader' && r.page === 'reader') {
+      close();
       if (r.chapter || r.id) set(r);
       return;
     }
+    if (guard.current && !(await guard.current())) return;
+    close();
     set(r);
     enter((n) => n + 1);
     if (main.current) main.current.scrollTop = 0;

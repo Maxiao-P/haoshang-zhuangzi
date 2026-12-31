@@ -1,6 +1,10 @@
 /// <reference types="vite/client" />
 
 import haoshangHero from './a01-haoshang-hero.png';
+import bookDaodejing from './book-daodejing.webp';
+import bookDaxue from './book-daxue.webp';
+import bookZhongyong from './book-zhongyong.webp';
+import bookLunyu from './book-lunyu.webp';
 import hallBanner from './a02-hall-banner.png';
 import waitingBoat from './a03-waiting-boat.png';
 import xiaoyao from './b01-xiaoyao.png';
@@ -47,6 +51,10 @@ import c33Tianxia from './c33-tianxia.webp';
 
 export const ART = {
   haoshangHero,
+  bookDaodejing,
+  bookDaxue,
+  bookZhongyong,
+  bookLunyu,
   hallBanner,
   waitingBoat,
   xiaoyao,
@@ -91,8 +99,28 @@ export const ART = {
   tianxia: c33Tianxia,
 } as const;
 
+export function bookArt(bookIdOrCoverKey?: string | null): string {
+  switch (bookIdOrCoverKey?.replace(/^book_/, '')) {
+    case 'zhuangzi':
+      return ART.haoshangHero;
+    case 'daodejing':
+      return ART.bookDaodejing;
+    case 'daxue':
+      return ART.bookDaxue;
+    case 'zhongyong':
+      return ART.bookZhongyong;
+    case 'lunyu':
+      return ART.bookLunyu;
+    default:
+      return ART.shanye;
+  }
+}
+
 /** 全书三十三篇「一篇一画」专属映射，兼容 ch_01、篇序、简繁体篇名与拼音。 */
-export function chapterArt(chapterId: string | number | null | undefined): string {
+export function chapterArt(chapterId: string | number | null | undefined, bookId?: string): string {
+  const prefix = /^(daodejing|daxue|zhongyong|lunyu)_/.exec(String(chapterId))?.[1];
+  if (prefix || (bookId && bookId !== 'zhuangzi' && !/^ch_\d+$/.test(String(chapterId))))
+    return bookArt(prefix || bookId);
   const id = String(chapterId ?? '')
     .trim()
     .toLowerCase()

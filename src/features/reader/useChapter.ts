@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { chapterArt } from '../../assets/art/manifest';
 import { callCommand } from '../../lib/tauriApi';
 import { useLoad } from '../../lib/ui';
@@ -37,7 +37,13 @@ function createLibrary() {
 
 export function useChapter(chapter: string | undefined, id: string | undefined, revision: number) {
   const [library] = useState(createLibrary);
-  const catalog = useLoad(() => callCommand('list_chapters'));
+  const catalog = useLoad(async () => {
+    const [books, chapters] = await Promise.all([
+      callCommand('list_books'),
+      callCommand('list_chapters'),
+    ]);
+    return { books, chapters };
+  });
   const position = useLoad(async () => {
     if (chapter) return undefined;
     if (id) {
@@ -82,21 +88,27 @@ export function useChapter(chapter: string | undefined, id: string | undefined, 
     };
   }, [key, target, revision, attempt, library]);
 
-  const chapters = catalog.data;
+  const bookId = shown?.detail.chapter.book_id;
+  const chapters = useMemo(
+    () => catalog.data?.chapters.filter((c) => c.book_id === bookId),
+    [catalog.data, bookId],
+  );
   const at = chapters?.findIndex((c) => c.id === current) ?? -1;
   useEffect(() => {
     if (!chapters || at < 0 || key !== current) return;
     for (const adjacent of [chapters[at - 1], chapters[at + 1]]) {
       if (!adjacent) continue;
-      new Image().src = chapterArt(adjacent.id);
+      new Image().src = chapterArt(adjacent.id, adjacent.book_id);
       void library.read(adjacent.id).catch(() => {}); // Retry on navigation.
     }
   }, [chapters, at, key, current, library]);
 
   const data =
-    shown && chapters
+    shown && chapters && catalog.data
       ? {
           ...shown.detail,
+          books: catalog.data.books,
+          catalog: catalog.data.chapters.map((c) => library.cached(c.id)?.chapter ?? c),
           chapters: chapters.map((c) => library.cached(c.id)?.chapter ?? c),
           target: shown.target,
         }

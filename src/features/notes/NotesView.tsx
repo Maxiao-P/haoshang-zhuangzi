@@ -7,13 +7,20 @@ export function NotesView({ id }: { id?: string }) {
   const { open, go, revision } = useNav(),
     [type, choose] = useState(id === 'basket' ? 'basket' : ''),
     [q, set] = useState('');
+  const [bookId, setBook] = useState('');
+  const { data: books } = useLoad(() => callCommand('list_books'));
   const { data, pending, reload } = useLoad(
-    () => callCommand('list_notes', { filter: { query: q || undefined } }),
-    [q, revision],
+    () =>
+      callCommand('list_notes', {
+        filter: { book_id: bookId || undefined, query: q || undefined },
+      }),
+    [q, bookId, revision],
   );
   const categories: Record<string, string> = { '': '全部手记', basket: '本周备课篮', ...noteTypes };
   const matches = (key: string) =>
-    (data ?? []).filter((n) => (key === 'basket' ? n.in_weekly_basket : !key || n.note_type === key));
+    (data ?? []).filter((n) =>
+      key === 'basket' ? n.in_weekly_basket : !key || n.note_type === key,
+    );
   const notes = matches(type).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
   const days = new Map<string, typeof notes>();
   for (const n of notes) {
@@ -36,9 +43,29 @@ export function NotesView({ id }: { id?: string }) {
           value={q}
           onChange={(e) => set(e.target.value)}
         />
+        {books && books.length > 1 && (
+          <select
+            className="select"
+            aria-label="按典籍筛选手记"
+            value={bookId}
+            onChange={(e) => setBook(e.target.value)}
+          >
+            <option value="">全部典籍</option>
+            {books.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.title}
+              </option>
+            ))}
+          </select>
+        )}
         <nav>
           {Object.entries(categories).map(([k, v]) => (
-            <B key={k} aria-pressed={k === type} kind={k === type ? 'soft' : 'ghost'} onClick={() => choose(k)}>
+            <B
+              key={k}
+              aria-pressed={k === type}
+              kind={k === type ? 'soft' : 'ghost'}
+              onClick={() => choose(k)}
+            >
               {v}
               <small>{matches(k).length}</small>
             </B>
@@ -51,13 +78,18 @@ export function NotesView({ id }: { id?: string }) {
           pending
         ) : !notes.length ? (
           <div className="empty">
-            <img width="280" src={type === 'basket' && !q ? ART.emptyBasket : ART.emptyFish} alt="" />
-            {q || (type && type !== 'basket') ? (
+            <img
+              width="280"
+              src={type === 'basket' && !q ? ART.emptyBasket : ART.emptyFish}
+              alt=""
+            />
+            {q || bookId || (type && type !== 'basket') ? (
               <>
                 没有找到相符的手记
                 <B
                   onClick={() => {
                     set('');
+                    setBook('');
                     choose('');
                   }}
                 >
@@ -66,7 +98,8 @@ export function NotesView({ id }: { id?: string }) {
               </>
             ) : type === 'basket' ? (
               <>
-                本周备课篮还是空的<B onClick={() => go({ page: 'reader' })}>去研读，挑一句放入备课篮</B>
+                本周备课篮还是空的
+                <B onClick={() => go({ page: 'reader' })}>去研读，挑一句放入备课篮</B>
               </>
             ) : (
               <>
@@ -98,7 +131,11 @@ export function NotesView({ id }: { id?: string }) {
                         className="note-source"
                         icon={BookOpen}
                         onClick={() =>
-                          go({ page: 'reader', chapter: n.chapter_id ?? undefined, id: n.passage_id! })
+                          go({
+                            page: 'reader',
+                            chapter: n.chapter_id ?? undefined,
+                            id: n.passage_id!,
+                          })
                         }
                       >
                         {formatNoteSource(n) ? '出自 · ' + formatNoteSource(n) : '回到原文'}
@@ -120,7 +157,10 @@ export function NotesView({ id }: { id?: string }) {
                                 toast('已移出本周备课篮', {
                                   label: '撤销',
                                   onClick: () => {
-                                    callCommand('toggle_note_basket', { id: n.id, inWeeklyBasket: true })
+                                    callCommand('toggle_note_basket', {
+                                      id: n.id,
+                                      inWeeklyBasket: true,
+                                    })
                                       .then(reload)
                                       .catch(fail);
                                   },

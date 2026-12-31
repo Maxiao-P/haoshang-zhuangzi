@@ -3,6 +3,7 @@ import { isPublicBlock, toPublicProjection } from './handoutExport';
 import skill from '../../src-tauri/src/agent/skill.md?raw';
 import type {
   AgentBridgeStatus,
+  Version,
   Reference,
   Source,
   Args,
@@ -15,17 +16,21 @@ import type {
 import raw from '../../src-tauri/data/zhuangzi_refs_33.json?raw';
 import titlesRaw from '../../src-tauri/data/section_titles_162.json?raw';
 import ruby from '../../src-tauri/data/ruby.tsv?raw';
-import type { Chapter, Commands, Note, Passage, Settings } from '../types/contracts';
+import type { Book, Chapter, Commands, Note, Passage, Settings } from '../types/contracts';
 
 type Reading = {
+  ancient?: { author: string; source_title: string; content: string };
   original: string;
   plain_translation: string;
   commentary: string;
   scholars: { author: string; text: string }[];
   annotations: Passage['builtin_annotations'];
 };
-const source: (Pick<Chapter, 'id' | 'title' | 'order_index'> & { passages: Reading[] })[] =
-  JSON.parse(raw);
+const source: (Pick<Chapter, 'id' | 'title' | 'order_index'> & {
+  passages: Reading[];
+  book?: string;
+  division?: string;
+})[] = JSON.parse(raw);
 const titles: Record<string, string> = JSON.parse(titlesRaw);
 const terms = ruby
   .trim()
@@ -68,15 +73,126 @@ yang.splice(6, 0, {
   annotations: [{ term: '右师', text: '官名，此处代指担任这一官职的人。' }],
 });
 
-const chapters: Chapter[] = source.map(({ id, title, order_index, passages }) => ({
+const works = [
+  ['zhuangzi', '庄子', '南华真经 · 三十三篇', '道家', '战国', '庄周'],
+  ['daodejing', '道德经', '道经与德经选读', '道家', '春秋', '老子'],
+  ['daxue', '大学', '三纲领选读', '四书', '先秦', '曾子学派'],
+  ['zhongyong', '中庸', '首章选读', '四书', '战国', '子思'],
+  ['lunyu', '论语', '学而与为政选读', '四书', '先秦', '孔子弟子及再传弟子'],
+].map(([id, title, subtitle, category, dynasty, author]) => ({
   id,
   title,
-  order_index,
-  division: order_index <= 7 ? '内篇' : order_index <= 22 ? '外篇' : '杂篇',
-  passage_count: passages.length,
-  interpretation_count: 0,
-  annotation_count: 0,
+  subtitle,
+  category,
+  dynasty,
+  author,
 }));
+
+function sample(
+  book: string,
+  division: string,
+  title: string,
+  author: string,
+  source_title: string,
+  rows: [string, string, string, string, string][],
+) {
+  const order_index = source.filter((c) => c.book === book).length + 1;
+  const id = book + '_' + String(order_index).padStart(2, '0');
+  const passages = rows.map(([heading, original, plain_translation, commentary, content], i) => {
+    titles[id + '_p' + String(i + 1).padStart(3, '0')] = heading;
+    return {
+      original,
+      plain_translation,
+      commentary,
+      ancient: { author, source_title, content },
+      annotations: [],
+      scholars: [],
+    };
+  });
+  source.push({ book, division, title, id, order_index, passages });
+}
+sample('daodejing', '道经', '第一章', '王弼', '《老子注》', [
+  [
+    '道可道',
+    '道可道，非常道。名可名，非常名。',
+    '能够说出的道，并非常恒的道。能够命名的名，并非常恒的名。',
+    '开篇先问语言能说到哪里。',
+    '可道之道，可名之名，指事造形，非其常也。',
+  ],
+  [
+    '无名与有名',
+    '无名天地之始，有名万物之母。',
+    '无名是天地的开端，有名是万物的母亲。',
+    '从未有形名处看万物的发生。',
+    '凡有皆始于无，故未形无名之时，则为万物之始。',
+  ],
+]);
+sample('daodejing', '德经', '第三十八章', '王弼', '《老子注》', [
+  [
+    '上德不德',
+    '上德不德，是以有德。下德不失德，是以无德。',
+    '德行深厚的人不自居有德，因而有德。德行浅的人处处要守住德的名目，反而无德。',
+    '留意“不德”与“不失德”的差异。',
+    '德者，得也。常得而无丧，利而无害，故以德为名焉。',
+  ],
+]);
+sample('daxue', '经文', '大学', '朱熹', '《大学章句》', [
+  [
+    '大学之道',
+    '大学之道，在明明德，在亲民，在止于至善。',
+    '大学的宗旨，在于彰明美德，使人日新，达到至善的境地。',
+    '三个“在”字依次提出全篇纲领。',
+    '大学者，大人之学也。',
+  ],
+  [
+    '知止而后有定',
+    '知止而后有定，定而后能静，静而后能安，安而后能虑，虑而后能得。',
+    '知道目标，心志便能安定，然后才能静心、安处、思虑周详，最终有所收获。',
+    '从确立方向说到切身体会。',
+    '止者，所当止之地，即至善之所在也。',
+  ],
+]);
+sample('zhongyong', '经文', '中庸', '朱熹', '《中庸章句》', [
+  [
+    '天命之谓性',
+    '天命之谓性，率性之谓道，修道之谓教。',
+    '上天赋予的叫性，遵循本性叫道，修明这个道叫教。',
+    '性、道、教三者层层相承。',
+    '命，犹令也。性，即理也。',
+  ],
+]);
+sample('lunyu', '语录', '学而', '朱熹', '《论语集注》', [
+  [
+    '学而时习之',
+    '子曰：“学而时习之，不亦说乎？有朋自远方来，不亦乐乎？人不知而不愠，不亦君子乎？”',
+    '孔子说，学了又时常练习，不也愉快吗？有朋友从远方来，不也快乐吗？别人不了解自己也不恼怒，不也是君子吗？',
+    '三问从自学、交友说到个人修养。',
+    '习，鸟数飞也。学之不已，如鸟数飞也。',
+  ],
+]);
+sample('lunyu', '语录', '为政', '朱熹', '《论语集注》', [
+  [
+    '为政以德',
+    '子曰：“为政以德，譬如北辰，居其所而众星共之。”',
+    '孔子说，以德治理政事，就像北极星居于原位，群星围绕着它。',
+    '用北辰与群星比喻德行的感召力。',
+    '政之为言正也，所以正人之不正也。',
+  ],
+]);
+
+const chapters: Chapter[] = source.map(
+  ({ id, title, order_index, passages, book = 'zhuangzi', division }) => ({
+    id,
+    book_id: book,
+    book_title: works.find((w) => w.id === book)!.title,
+    title,
+    order_index,
+    division: division ?? (order_index <= 7 ? '内篇' : order_index <= 22 ? '外篇' : '杂篇'),
+    passage_count: passages.length,
+    interpretation_count: 0,
+    annotation_count: 0,
+  }),
+);
 const passages: Passage[] = source.flatMap((c) =>
   c.passages.map((r, i) => {
     const id = c.id + '_p' + String(i + 1).padStart(3, '0');
@@ -89,7 +205,11 @@ const passages: Passage[] = source.flatMap((c) =>
       builtin_plain: r.plain_translation,
       builtin_annotations: r.annotations,
       content_traditional: '',
-      ruby_items: terms.filter((t) => r.original.includes(t.term === '儵' ? '儵鱼' : t.term)),
+      ruby_items: c.book
+        ? r.original.includes('不亦说乎')
+          ? [{ term: '说', pinyin: 'yuè', gloss: '同“悦”，愉快。' }]
+          : []
+        : terms.filter((t) => r.original.includes(t.term === '儵' ? '儵鱼' : t.term)),
       annotations: [],
       interpretation: null,
       reference_count: 0,
@@ -108,25 +228,59 @@ const settings: Settings = {
   ai_base_url: '',
   ai_key_configured: false,
   ai_model: '',
+  last_book_id: 'zhuangzi',
   last_chapter_id: 'ch_01',
   last_passage_id: null,
   ...JSON.parse(localStorage.getItem(key) ?? '{}'),
 };
+settings.book_positions ??= {
+  zhuangzi: { chapter_id: settings.last_chapter_id, passage_id: settings.last_passage_id },
+};
 let notes: Note[] = [];
+const versions = new Map<string, Version[]>();
+function previewBooks(): Book[] {
+  return works.map((work, i) => {
+    const list = chapters.filter((c) => c.book_id === work.id);
+    return {
+      ...work,
+      description: '',
+      cover_key: i ? 'book_' + work.id : work.id,
+      divisions: [...new Set(list.map((c) => c.division))],
+      order_index: i + 1,
+      enabled: true,
+      is_builtin: true,
+      chapter_count: list.length,
+      passage_count: list.reduce((n, c) => n + c.passage_count, 0),
+      interpretation_count: list.reduce((n, c) => n + c.interpretation_count, 0),
+      note_count: list.reduce((n, c) => n + (c.note_count ?? 0), 0),
+    };
+  });
+}
 const books: Source[] = [];
 const excerpts = new Map<string, Reference>();
 function withSource(n: Note): Note {
   const p = passages.find((item) => item.id === n.passage_id);
+  const chapter = chapters.find((c) => c.id === p?.chapter_id);
   return {
     ...n,
+    book_id: chapter?.book_id ?? null,
+    book_title: chapter?.book_title ?? null,
     chapter_id: p?.chapter_id ?? null,
-    chapter_title: chapters.find((c) => c.id === p?.chapter_id)?.title ?? null,
+    chapter_title: chapter?.title ?? null,
     passage_order_index: p?.order_index ?? null,
     section_title: p?.section_title ?? null,
   };
 }
+function recount() {
+  for (const p of passages) p.note_count = notes.filter((n) => n.passage_id === p.id).length;
+  for (const c of chapters) {
+    const parts = passages.filter((p) => p.chapter_id === c.id);
+    c.note_count = parts.reduce((sum, p) => sum + p.note_count, 0);
+    c.interpretation_count = parts.filter((p) => p.interpretation?.content.trim()).length;
+  }
+}
 function matchesNote(n: Note, q: string) {
-  return [n.title, n.content, ...n.tags, n.chapter_title, n.section_title].some((s) =>
+  return [n.title, n.content, ...n.tags, n.book_title, n.chapter_title, n.section_title].some((s) =>
     s?.includes(q),
   );
 }
@@ -394,17 +548,34 @@ export function previewCommand(
     case 'close_audience_window':
       return null;
     case 'global_search': {
-      const q = String(args.query);
+      const q = String(args.query).trim();
+      const scoped = chapters.filter((c) => !args.bookId || c.book_id === args.bookId);
+      const scope = new Map(scoped.map((c) => [c.id, c]));
+      const rows = passages.filter((p) => scope.has(p.chapter_id));
+      const ids = new Set(rows.map((p) => p.id));
+      const linked = notes.map(withSource).filter((n) => !args.bookId || n.book_id === args.bookId);
       return {
-        passages: passages
-          .filter((p) => p.original.includes(q))
-          .map((p) => ({
-            ...p,
-            chapter_title: chapters.find((c) => c.id === p.chapter_id)?.title,
-          })),
-        notes: notes.map(withSource).filter((n) => matchesNote(n, q)),
-        interpretations: [],
-        lessons: library.map((d) => d.lesson).filter((l) => l.title.includes(q)),
+        passages: rows.flatMap((p) => {
+          const { book_id, book_title, title: chapter_title } = scope.get(p.chapter_id)!;
+          return [p.original, p.section_title, chapter_title].some((s) => s.includes(q))
+            ? [{ ...p, book_id, book_title, chapter_title }]
+            : [];
+        }),
+        notes: linked.filter((n) => matchesNote(n, q)),
+        interpretations: rows.flatMap((p) =>
+          p.interpretation?.content.includes(q) ? [p.interpretation] : [],
+        ),
+        lessons: library
+          .filter(
+            (d) =>
+              !args.bookId ||
+              d.blocks.some(
+                (b) =>
+                  (b.passage_id && ids.has(b.passage_id)) || linked.some((n) => n.id === b.note_id),
+              ),
+          )
+          .map((d) => d.lesson)
+          .filter((l) => l.title.includes(q)),
       };
     }
     case 'toggle_note_basket':
@@ -418,8 +589,10 @@ export function previewCommand(
     case 'update_app_settings':
       Object.assign(settings, args.patch);
       return { ...settings };
+    case 'list_books':
+      return previewBooks();
     case 'list_chapters':
-      return chapters;
+      return chapters.filter((c) => args.bookId == null || c.book_id === args.bookId);
     case 'create_reference_source': {
       const { author, bookTitle, sourceType } = args as Args<'create_reference_source'>;
       const book = {
@@ -451,6 +624,26 @@ export function previewCommand(
       entry.key_points = String(args.keyPoints);
       return null;
     }
+    case 'save_interpretation': {
+      const a = args as Args<'save_interpretation'>;
+      const p = passages.find((p) => p.id === a.passageId);
+      if (!p) throw new Error('找不到小节');
+      p.interpretation = {
+        passage_id: p.id,
+        content: a.content,
+        is_finalized: a.isFinalized,
+        origin_type: a.originType,
+        change_note: a.changeNote,
+        updated_at: now(),
+      };
+      const history = versions.get(p.id) ?? [];
+      const { updated_at, ...value } = p.interpretation;
+      if (history[0]?.content === value.content) Object.assign(history[0], value);
+      else history.unshift({ ...value, id: history.length + 1, created_at: updated_at });
+      versions.set(p.id, history);
+      recount();
+      return p.interpretation;
+    }
     case 'get_passage_studio': {
       const passage = passages.find((p) => p.id === args.passageId);
       if (!passage) throw new Error('找不到小节');
@@ -471,6 +664,7 @@ export function previewCommand(
             content: r.commentary,
             author: '',
           },
+          ...(r.ancient ? [{ kind: 'ancient_note' as const, ...r.ancient }] : []),
           ...r.scholars.map(({ author, text }) => ({
             kind: 'scholar_translation' as const,
             source_title: scholarSource(author),
@@ -479,16 +673,19 @@ export function previewCommand(
           })),
         ].map((entry, index) => ({
           ...entry,
-          id: passage.id + '_' + (index < 2 ? entry.kind : 'scholar_' + (index - 2)),
+          id:
+            passage.id +
+            '_' +
+            (entry.kind !== 'scholar_translation' ? entry.kind : 'scholar_' + (index - 2)),
           passage_id: passage.id,
           annotations: index < 2 ? r.annotations : [],
           export_allowed: false,
-          ai_allowed: index < 2,
+          ai_allowed: entry.kind !== 'scholar_translation',
           order_index: index + 1,
         })),
         reference_sources: [...books],
         reference_entries: [...excerpts.values()].filter((item) => item.passage_id === passage.id),
-        versions: [],
+        versions: structuredClone(versions.get(passage.id) ?? []),
         notes: notes.filter((n) => n.passage_id === passage.id).map(withSource),
       } satisfies Commands['get_passage_studio']['result'];
     }
@@ -498,13 +695,23 @@ export function previewCommand(
       const passageId = args.passageId ?? null;
       if (!chapter || (passageId !== null && !parts.some((p) => p.id === passageId)))
         throw new Error('篇目与小节不匹配');
-      const pos = { last_chapter_id: chapter.id, last_passage_id: passageId };
+      const pos = {
+        last_book_id: chapter.book_id,
+        last_chapter_id: chapter.id,
+        last_passage_id: passageId,
+        book_positions: {
+          ...settings.book_positions,
+          [chapter.book_id]: { chapter_id: chapter.id, passage_id: passageId },
+        },
+      };
       localStorage.setItem(key, JSON.stringify(pos));
       Object.assign(settings, pos);
       return null;
     }
     case 'get_home_summary':
       return {
+        books: previewBooks(),
+        last_book: previewBooks().find((b) => b.id === chapter?.book_id),
         last_chapter: chapter,
         last_passage: parts.find((p) => p.id === settings.last_passage_id) ?? parts[0],
         recent_notes: notes.slice(0, 5).map(withSource),
@@ -526,11 +733,16 @@ export function previewCommand(
         .map(withSource)
         .filter(
           (n) =>
+            (filter?.book_id == null || n.book_id === filter.book_id) &&
             (!id || n.passage_id === id) &&
             (!filter?.in_weekly_basket || n.in_weekly_basket) &&
             (!filter?.query || matchesNote(n, filter.query)),
         );
     }
+    case 'delete_note':
+      notes = notes.filter((n) => n.id !== args.id);
+      recount();
+      return null;
     case 'upsert_note': {
       const input = args.input as Commands['upsert_note']['args']['input'];
       const now = new Date().toISOString();
@@ -546,12 +758,7 @@ export function previewCommand(
         updated_at: now,
       };
       notes = [note, ...notes.filter((n) => n.id !== note.id)];
-      for (const p of passages) p.note_count = notes.filter((n) => n.passage_id === p.id).length;
-      for (const c of chapters)
-        c.note_count = passages.reduce(
-          (sum, p) => sum + (p.chapter_id === c.id ? p.note_count : 0),
-          0,
-        );
+      recount();
       return withSource(note);
     }
     case 'upsert_annotation': {

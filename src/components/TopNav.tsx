@@ -42,7 +42,7 @@ export function TopNav({ page }: { page: Page }) {
         <InkFishEmblem />
         <span className="brand-name">濠上</span>
       </button>
-      <nav ref={links} className="nav-links">
+      <nav aria-label="书房导航" ref={links} className="nav-links">
         {(Object.keys(pages) as (keyof typeof pages)[]).map((p) => (
           <button
             key={p}

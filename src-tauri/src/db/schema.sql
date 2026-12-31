@@ -1,5 +1,13 @@
+CREATE TABLE IF NOT EXISTS books(
+ id TEXT PRIMARY KEY, title TEXT NOT NULL, subtitle TEXT NOT NULL DEFAULT '',
+ category TEXT NOT NULL, dynasty TEXT NOT NULL DEFAULT '', author TEXT NOT NULL DEFAULT '',
+ description TEXT NOT NULL DEFAULT '', cover_key TEXT NOT NULL DEFAULT 'default',
+ divisions_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(divisions_json)),
+ order_index INTEGER NOT NULL, is_builtin INTEGER NOT NULL DEFAULT 1, enabled INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS chapters(
- id TEXT PRIMARY KEY, order_index INTEGER UNIQUE NOT NULL, division TEXT NOT NULL, title TEXT NOT NULL);
+ id TEXT PRIMARY KEY, book_id TEXT NOT NULL DEFAULT 'zhuangzi' REFERENCES books(id),
+ order_index INTEGER NOT NULL, division TEXT NOT NULL, title TEXT NOT NULL,
+ UNIQUE(book_id,order_index));
 CREATE TABLE IF NOT EXISTS passages(
  id TEXT PRIMARY KEY, chapter_id TEXT NOT NULL REFERENCES chapters, order_index INTEGER NOT NULL,
  section_title TEXT NOT NULL, original TEXT NOT NULL, content_traditional TEXT NOT NULL,

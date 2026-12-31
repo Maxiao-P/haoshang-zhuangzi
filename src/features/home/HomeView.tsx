@@ -1,6 +1,7 @@
 import { activeLessons, useLessonChanges } from '../lecture/useLessonChanges';
 import { ArrowRight, BookOpen, NotebookPen, ShoppingBasket } from 'lucide-react';
-import { ART, chapterArt } from '../../assets/art/manifest';
+import { bookRoute } from '../reader/bookPosition';
+import { bookArt, chapterArt } from '../../assets/art/manifest';
 import { B, useNav, useLoad, formatNoteSource, noteTypes } from '../../lib/ui';
 import { callCommand, listLessonsWithPreview } from '../../lib/tauriApi';
 import { useSettingsStore } from '../../stores/useSettingsStore';
@@ -9,9 +10,10 @@ import { HomeColophon } from '../../components/CreatorColophon';
 function greeting() {
   const d = new Date(),
     h = d.getHours();
-  const lunar = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', { month: 'long', day: 'numeric' }).format(
-    d,
-  );
+  const lunar = new Intl.DateTimeFormat('zh-CN-u-ca-chinese', {
+    month: 'long',
+    day: 'numeric',
+  }).format(d);
   const terms =
     '小寒 大寒 立春 雨水 惊蛰 春分 清明 谷雨 立夏 小满 芒种 夏至 小暑 大暑 立秋 处暑 白露 秋分 寒露 霜降 立冬 小雪 大雪 冬至'.split(
       ' ',
@@ -22,7 +24,8 @@ function greeting() {
   ];
   const term = offsets.filter(
     (t) =>
-      Date.UTC(1900, 0, 6, 2, 5) + (d.getFullYear() - 1900) * 31556925974.7 + t * 60000 <= d.getTime(),
+      Date.UTC(1900, 0, 6, 2, 5) + (d.getFullYear() - 1900) * 31556925974.7 + t * 60000 <=
+      d.getTime(),
   ).length;
   return (
     (h < 6 ? '夜深了' : h < 12 ? '早安' : h < 18 ? '午安' : '晚上好') +
@@ -46,14 +49,14 @@ export function HomeView() {
   const { go, revision, open } = useNav(),
     last = useSettingsStore((s) => s.settings.last_passage_id);
   const { data, pending, reload } = useLoad(async () => {
-    const [home, lessons] = await Promise.all([
+    const [home, lessons, chapters] = await Promise.all([
       callCommand('get_home_summary'),
       listLessonsWithPreview(),
+      callCommand('list_chapters'),
     ]);
-    return { ...home, current_lesson: activeLessons(lessons)[0] };
+    return { ...home, chapters, current_lesson: activeLessons(lessons)[0] };
   }, [revision]);
   useLessonChanges(reload);
-  const chapters = useLoad(() => callCommand('list_chapters'), [revision]);
   if (!data) return pending;
   const { last_chapter: c, last_passage: p, current_lesson: l } = data;
   const fresh = !last && (!l || l.id === 'demo') && !data.last_lesson_carryover;
@@ -65,11 +68,21 @@ export function HomeView() {
   return (
     <div className="home stack">
       <header className="scroll-art">
-        <img fetchPriority="high" src={ART.haoshangHero} alt="濠上观鱼" />
+        <img
+          fetchPriority="high"
+          src={bookArt(
+            data.last_book?.id === 'zhuangzi' ? 'zhuangzi' : data.last_book?.cover_key || c.book_id,
+          )}
+          alt=""
+        />
         <div className="stack">
           <div className="eyebrow">{greeting()}</div>
           <h1>
-            {c.title} <i className="seal">{c.division}</i>
+            {c.title}{' '}
+            {data.last_book?.title && data.last_book.title !== c.title && (
+              <i className="seal book-seal">{data.last_book.title}</i>
+            )}
+            <i className="seal">{c.division}</i>
           </h1>
           <p>
             {text}
@@ -81,7 +94,7 @@ export function HomeView() {
               kind="primary"
               onClick={() => go({ page: 'reader', chapter: c.id, id: p.id })}
             >
-              {fresh ? '开始读《庄子》' : '继续研读'} <ArrowRight size={18} />
+              {fresh ? '开始研读' : '继续研读'} <ArrowRight size={18} />
             </B>
             {!fresh && (
               <B kind="secondary" onClick={() => go({ page: 'studio', id: p.id })}>
@@ -91,12 +104,36 @@ export function HomeView() {
           </div>
           {fresh && (
             <div className="row actions">
-              {l && <B onClick={() => go({ page: 'slides', id: l.id })}>打开《庖丁解牛》示例课件</B>}
-              <B kind="secondary" onClick={() => go({ page: 'lesson', importDeck: true })}>导入以前的 PPT</B>
+              {l && (
+                <B onClick={() => go({ page: 'slides', id: l.id })}>打开《庖丁解牛》示例课件</B>
+              )}
+              <B kind="secondary" onClick={() => go({ page: 'lesson', importDeck: true })}>
+                导入以前的 PPT
+              </B>
             </div>
           )}
         </div>
       </header>
+      {data.books?.length > 1 && (
+        <section className="home-library" aria-label="书房藏书">
+          <div className="row between">
+            <h2>书房藏书</h2>
+            <B onClick={() => go({ page: 'shelf' })}>走进藏书架 →</B>
+          </div>
+          {data.books.map((book) => (
+            <button
+              key={book.id}
+              className="paper-surface"
+              disabled={!book.chapter_count}
+              onClick={() => go(bookRoute(book.id, data.chapters))}
+            >
+              <img src={bookArt(book.cover_key || book.id)} alt="" />
+              <strong>{book.title}</strong>
+              <small>{book.chapter_count}篇</small>
+            </button>
+          ))}
+        </section>
+      )}
       <div className="home-bottom">
         <section className="stack">
           <div className="row between">
@@ -141,8 +178,8 @@ export function HomeView() {
       <section className="volumes stack">
         <h2 className="rule">案头常读 · 内篇七卷</h2>
         <div className="bookmarks">
-          {chapters.data
-            ?.filter((c) => c.division === '内篇')
+          {data.chapters
+            .filter((c) => c.book_id === 'zhuangzi' && c.division === '内篇')
             .map((c) => (
               <button
                 key={c.id}
@@ -156,7 +193,7 @@ export function HomeView() {
                 <span>{lines[c.order_index - 1]}</span>
                 <small>已写 {c.interpretation_count} 段白话</small>
               </button>
-            )) ?? chapters.pending}
+            ))}
         </div>
       </section>
       <HomeColophon onOpenAbout={() => open('settings')} />

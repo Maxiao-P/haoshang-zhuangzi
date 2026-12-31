@@ -62,7 +62,9 @@ fn loopback_session() -> db::Result<()> {
     for (key, n) in [("templates", 4), ("slide_layout", 8), ("slide_bg", 4)] {
         assert_eq!(schema[key].as_array().unwrap().len(), n)
     }
-    assert_eq!(get("chapters").1.as_array().unwrap().len(), 33);
+    assert_eq!(get("books").1.as_array().unwrap().len(), 5);
+    assert_eq!(get("chapters").1.as_array().unwrap().len(), 70);
+    assert_eq!(get("chapters?book_id=zhuangzi").1.as_array().unwrap().len(), 33);
     let before = db::settings(&c)?;
     for i in 1..=33 {
         let (code, ch) = get(&format!("chapters/ch_{i:02}"));
@@ -153,5 +155,71 @@ fn loopback_session() -> db::Result<()> {
     assert!(!json!(b.status().recent_logs).to_string().contains(&token));
     b.stop();
     assert!(TcpStream::connect(("127.0.0.1", p)).is_err());
+    Ok(())
+}
+
+#[test]
+fn book_routes_and_permissions() -> db::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let c = db::open(&dir.path().join("agent.db"))?;
+    db::seed_books::seed_book_pack(&c, db::tests::PACK)?;
+    for id in ["test_p", "ch_03_p005"] {
+        db::queries::save_interpretation(
+            &c,
+            id.into(),
+            "试译".into(),
+            "user".into(),
+            "".into(),
+            false,
+        )?;
+        db::queries::upsert_note(
+            &c,
+            serde_json::from_value(
+                json!({"passage_id":id,"note_type":"insight","content":"试读心得","in_weekly_basket":true}),
+            )?,
+        )?;
+    }
+    let mut session = http::Session {
+        port: 0,
+        token: String::new(),
+        app: None,
+        conn: Mutex::new(c),
+        logs: Default::default(),
+        keys: Default::default(),
+        scopes: AgentBridgeScopes {
+            read_my_notes: true,
+            read_my_interpretations: true,
+            ..Default::default()
+        },
+    };
+    let get = |s: &http::Session, path: &str| {
+        let (parts, _) = hyper::Request::get(format!("/api/v1/{path}"))
+            .body(())
+            .unwrap()
+            .into_parts();
+        routes::route(s, &parts, &[])
+    };
+    let (status, books) = get(&session, "books")?;
+    assert_eq!(status, 200);
+    assert_eq!(books[1]["id"], "test");
+    assert_eq!(books[1]["divisions"], json!(["上卷"]));
+    let (status, chapters) = get(&session, "chapters?book_id=test")?;
+    assert_eq!(status, 200);
+    assert_eq!(chapters.as_array().unwrap().len(), 1);
+    assert_eq!(chapters[0]["book_id"], "test");
+    assert_eq!(chapters[0]["book_title"], "试读");
+    for path in ["basket", "notes", "interpretations"] {
+        let (status, items) = get(&session, &format!("{path}?book_id=test"))?;
+        assert_eq!(status, 200);
+        assert_eq!(items.as_array().unwrap().len(), 1);
+        assert_eq!(items[0]["passage_id"], "test_p");
+        assert_eq!(
+            get(&session, &format!("{path}?book_id=test&chapter_id=ch_03"))?.1,
+            json!([])
+        );
+    }
+    session.scopes.read_canon_and_templates = false;
+    assert_eq!(get(&session, "books")?.0, 403);
+    assert_eq!(get(&session, "chapters?book_id=test")?.0, 403);
     Ok(())
 }

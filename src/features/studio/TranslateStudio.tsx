@@ -18,8 +18,8 @@ import { RubyPassageText } from '../../components/RubyPassageText';
 import { NoteForm } from '../../components/QuickNoteModal';
 import { References } from './References';
 import { Assistant } from './Assistant';
-import { useSettingsStore } from '../../stores/useSettingsStore';
-import type { Studio } from '../../types/contracts';
+import { useBookPosition } from '../reader/bookPosition';
+import type { Chapter, Studio } from '../../types/contracts';
 export function TranslateStudio({
   passageId,
   quote,
@@ -34,12 +34,13 @@ export function TranslateStudio({
     [passageId],
   );
   const chapters = useLoad(() => callCommand('list_chapters'));
+  if (!chapters.data) return chapters.pending;
   return data && data.passage.id === passageId ? (
     <Desk
       key={passageId}
       focus={focus}
       data={data}
-      name={chapters.data?.find((c) => c.id === data.passage.chapter_id)?.title}
+      chapter={chapters.data?.find((c) => c.id === data.passage.chapter_id)}
       quote={quote}
     />
   ) : (
@@ -54,13 +55,13 @@ const origins: Record<string, string> = {
 };
 function Desk({
   data,
-  name,
+  chapter,
   quote,
   focus,
 }: {
   focus?: boolean;
   data: Studio;
-  name?: string;
+  chapter?: Chapter;
   quote?: string;
 }) {
   const { passage: p, interpretation: i } = data,
@@ -73,11 +74,12 @@ function Desk({
     [final, finish] = useState(i?.is_finalized ?? false),
     [remark, note] = useState(''),
     [versions, history] = useState(data.versions);
-  useEffect(() => {
-    useSettingsStore.setState((s) => ({
-      settings: { ...s.settings, last_passage_id: p.id, last_chapter_id: p.chapter_id },
-    }));
-  }, [p.id, p.chapter_id]);
+  const savePosition = useBookPosition(chapter, p.id);
+  const name = chapter?.title;
+  const book = chapter?.book_title;
+  const location = [book !== name && book, name, '第' + p.order_index + '节', p.section_title]
+    .filter(Boolean)
+    .join(' · ');
   const writer = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (mode === 2) writer.current?.focus();
@@ -134,7 +136,7 @@ function Desk({
       return false;
     }
   }
-  useBeforeLeave(async () => (await settled()) && (await savePoints()));
+  useBeforeLeave(async () => (await settled()) && (await savePoints()) && (await savePosition()));
   async function switchMode(next: number) {
     if (next !== mode && (await savePoints())) choose(next);
   }
@@ -183,8 +185,8 @@ function Desk({
             返回研读
           </B>
 
-          <span className="ochre return-title">
-            {name} · {p.section_title || '第 ' + p.order_index + ' 节'}
+          <span className="ochre return-title" title={location}>
+            {location}
           </span>
         </div>
         <div className="steps row">
@@ -231,7 +233,7 @@ function Desk({
       </div>
       <div className={'desk mode' + mode}>
         <section className="paper-surface pad stack">
-          <h2>庄子原文</h2>
+          <h2>{book}原文</h2>
           <RubyPassageText passage={p} />
           {quote && <div className="wash">刚才选读　{quote}</div>}
           {mode === 2 ? (
@@ -354,7 +356,12 @@ function Desk({
             <hr />
             <h2>我的体会与生活案例</h2>
             <p>和今天的生活联系起来</p>
-            <NoteForm inline passage={p.id} source={passageSource(name, p)} saved={notes.reload} />
+            <NoteForm
+              inline
+              passage={p.id}
+              source={passageSource(name, p, book)}
+              saved={notes.reload}
+            />
             {(notes.data ?? data.notes)
               .filter((n) => !n.tags.includes('化译要点'))
               .map((n) => (

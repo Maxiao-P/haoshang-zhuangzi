@@ -10,7 +10,11 @@ fn seed_resume_and_upgrade() -> db::Result<()> {
     let tmp = tempfile::tempdir()?;
     let path = tmp.path().join("test.db");
     let c = db::open(&path)?;
-    let all = db::rows(&c, "SELECT section_title FROM passages", [])?;
+    let all = db::rows(
+        &c,
+        "SELECT p.section_title FROM passages p JOIN chapters c ON c.id=p.chapter_id WHERE c.book_id='zhuangzi'",
+        [],
+    )?;
     assert_eq!(all.len(), 162);
     for row in all {
         let t = row["section_title"].as_str().unwrap();

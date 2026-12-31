@@ -8,7 +8,7 @@ import type { Chapter, Commands, Note } from '../types/contracts';
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock('@tauri-apps/api/core', () => ({ invoke }));
-const chapters = previewCommand('list_chapters') as Chapter[];
+const chapters = previewCommand('list_chapters', { bookId: 'zhuangzi' }) as Chapter[];
 beforeEach(() => {
   invoke
     .mockReset()
@@ -177,10 +177,10 @@ it('窄屏可开启伴读抽屉，Escape 或遮罩收起', async () => {
 
 it('目录直接陈列三十三幅宋画，按篇类筛选', async () => {
   await reader();
-  const nav = screen.getByLabelText('庄子三十三篇');
+  const nav = screen.getByLabelText('庄子目录');
   expect(screen.queryByText(/展卷/)).toBeNull();
   expect(new Set(Array.from(nav.querySelectorAll('img'), (img) => img.src)).size).toBe(33);
-  for (const title of ['内篇 · 七卷', '外篇 · 十五卷', '杂篇 · 十一卷'])
+  for (const title of ['内篇 · 7篇', '外篇 · 15篇', '杂篇 · 11篇'])
     expect(within(nav).getByText(title)).toBeVisible();
   const filter = within(screen.getByLabelText('篇类'));
   for (const [name, count] of [
@@ -198,8 +198,8 @@ async function enterReader() {
   vi.stubGlobal('scrollTo', vi.fn());
   previewCommand('update_reading_position', { chapterId: 'ch_01' });
   render(<App />);
-  fireEvent.click(screen.getByText('研读庄子'));
-  return screen.findByLabelText('庄子三十三篇');
+  fireEvent.click(screen.getByText('研读经典'));
+  return screen.findByLabelText('庄子目录');
 }
 
 it('缓存翻篇保留目录、卷轴和伴读，慢请求不会覆盖新篇', async () => {
@@ -230,7 +230,7 @@ it('缓存翻篇保留目录、卷轴和伴读，慢请求不会覆盖新篇', a
   fireEvent.click(within(nav).getByText('逍遥游'));
   await act(async () => release());
   expect(roll.querySelector('h1')).toHaveTextContent('逍遥游');
-  expect(screen.getByLabelText('庄子三十三篇')).toBe(nav);
+  expect(screen.getByLabelText('庄子目录')).toBe(nav);
   expect(document.querySelector('.companion')).toBe(panel);
   expect(screen.getByText('手动切换')).toHaveAttribute('aria-pressed', 'true');
   expect(loads('list_chapters')).toBe(count);
@@ -241,7 +241,7 @@ it('缓存翻篇保留目录、卷轴和伴读，慢请求不会覆盖新篇', a
 
 it('原节写感悟、编辑、搜索及从手记回到同一节', async () => {
   await enterReader();
-  const label = '出自 · 《逍遥游》· 第2节 《齐谐》志怪';
+  const label = '出自 · 《庄子·逍遥游》· 第2节 《齐谐》志怪';
   fireEvent.click(screen.getAllByText('写下感悟')[1]);
   expect(within(screen.getByRole('dialog')).getByText(label)).toBeVisible();
   fireEvent.change(screen.getByLabelText('手记内容'), { target: { value: '水击三千里' } });

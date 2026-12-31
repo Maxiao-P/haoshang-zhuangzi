@@ -30,10 +30,13 @@ static MAP: LazyLock<HashMap<char, char>> = LazyLock::new(|| {
     );
     map
 });
-fn trad(s: &str) -> String {
+pub(super) fn to_traditional(s: &str) -> String {
     s.chars()
         .map(|c| MAP.get(&c).copied().unwrap_or(c))
         .collect::<String>()
+}
+fn trad(s: &str) -> String {
+    to_traditional(s)
         .replace("裏", "里")
         .replace("顏成子遊", "顏成子游")
         .replace("子遊曰", "子游曰")
@@ -229,7 +232,7 @@ pub fn seed(c: &Connection) -> Result<()> {
     let mut refs = readings()?;
     for ch in chapters {
         c.execute(
-            "INSERT OR IGNORE INTO chapters VALUES(?,?,?,?)",
+            "INSERT OR IGNORE INTO chapters(id,order_index,division,title) VALUES(?,?,?,?)",
             params![ch.id, ch.order_index, ch.division, ch.title],
         )?;
         let parts = if ch.id == "ch_03" {

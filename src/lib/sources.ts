@@ -5,3 +5,7 @@ export function scholarSource(author: string) {
   if (author === '方勇') return '《庄子》译注（中华书局）';
   return '学者译文';
 }
+
+export function ancientSource({ author, source_title }: { author: string; source_title: string }) {
+  return [author?.trim(), source_title.trim()].filter(Boolean).join(' · ');
+}

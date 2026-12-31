@@ -26,6 +26,11 @@ export async function callCommand<K extends keyof Commands>(
   return invoke<ResponseOf<K>>(command, args);
 }
 
+export const listBooks = () => callCommand('list_books');
+export const listChapters = (bookId?: string) => callCommand('list_chapters', { bookId });
+export const globalSearch = (query: string, bookId?: string) =>
+  callCommand('global_search', { query, bookId });
+
 export const listLessonsWithPreview = () => callCommand('list_lessons_with_preview');
 export const archiveLessonWithReflection = (values: Args<'archive_lesson_with_reflection'>) =>
   callCommand('archive_lesson_with_reflection', values);

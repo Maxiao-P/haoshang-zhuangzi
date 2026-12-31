@@ -21,7 +21,7 @@ pub fn describe(scopes: AgentBridgeScopes) -> V {
  "block_type":["heading","original","interpretation","quote","life_case","insight","question","summary","reminder"],
  "stage":["must","optional","defer"],"compare":"两栏之间独占一行 ---，左右均不能为空",
  "fields":{"title":"必填","goal":"课程目标","share_date":"YYYY-MM-DD，默认今天","template":"默认 blank，不附加模板页","blocks":"非空数组，按顺序替换","speaker_notes":"仅讲师可见","audience_visible":"默认 true，reminder 强制隐藏","stage":"默认 must，defer 留待下次","passage_id":"可选，须为已有段落"},
- "routes":{"GET":["health","schema","chapters","chapters/{id}","basket","notes?chapter_id=&kind=","interpretations?chapter_id=","lessons","lessons/{id}"],"POST":["lessons/validate","lessons"],"PUT":"lessons/{id} 需 expected_revision 或 If-Match"},
+ "routes":{"GET":["health","schema","books","chapters?book_id=","chapters/{id}","basket?book_id=&chapter_id=&kind=","notes?book_id=&chapter_id=&kind=","interpretations?book_id=&chapter_id=","lessons","lessons/{id}"],"POST":["lessons/validate","lessons"],"PUT":"lessons/{id} 需 expected_revision 或 If-Match"},
  "example":{"method":"POST","path":"/api/v1/lessons","headers":{"Idempotency-Key":"unique-request-id"},"body":{"title":"濠梁之乐","share_date":db::today(),"goal":"换个角度看鱼之乐","template":"fable","blocks":[{"slide_layout":"original","slide_bg":"paper_plain","block_type":"original","stage":"must","title":"濠梁之上","subtitle":"秋水","content":"庄子与惠子游于濠梁之上。","passage_id":"ch_17_p007","speaker_notes":"停顿片刻","audience_visible":true}]}}})
 }
 #[derive(Deserialize)]

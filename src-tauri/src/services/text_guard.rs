@@ -62,11 +62,11 @@ impl Guard {
             }
         }
         // Do not mistake a quotation of the ancient original for a modern translation.
-        let originals: HashSet<_> = canon
-            .lines()
+        let canon_norm: Vec<String> = canon.lines().map(normalize).collect();
+        let originals: HashSet<_> = canon_norm
+            .iter()
             .flat_map(|s| {
-                normalize(s)
-                    .chars()
+                s.chars()
                     .collect::<Vec<_>>()
                     .windows(WIDTH)
                     .map(fingerprint)
@@ -75,8 +75,8 @@ impl Guard {
             .collect();
         let mut grams = HashMap::new();
         let mut sources = vec![];
-        let mut short = vec![];
-        let mut short_ids = vec![];
+        let mut short_candidates = vec![];
+        let mut short_candidate_ids = vec![];
         entries.sort_by_key(|(_, s)| s.chars().count());
         for (name, s) in entries {
             let n = normalize(&s);
@@ -85,8 +85,8 @@ impl Guard {
             }
             let chars = n.chars().collect::<Vec<_>>();
             if chars.len() < WIDTH {
-                short.push(n);
-                short_ids.push(sources.len());
+                short_candidates.push(n);
+                short_candidate_ids.push(sources.len());
             } else {
                 let mut indexed = false;
                 for window in chars.windows(WIDTH) {
@@ -102,6 +102,27 @@ impl Guard {
                 }
             }
             sources.push(name);
+        }
+        let mut short = vec![];
+        let mut short_ids = vec![];
+        if !short_candidates.is_empty() {
+            let ac = aho_corasick::AhoCorasick::new(&short_candidates)?;
+            let mut in_canon = vec![false; short_candidates.len()];
+            for line in &canon_norm {
+                for m in ac.find_overlapping_iter(line) {
+                    in_canon[m.pattern().as_usize()] = true;
+                }
+            }
+            for ((pat, sid), hit_canon) in short_candidates
+                .into_iter()
+                .zip(short_candidate_ids)
+                .zip(in_canon)
+            {
+                if !hit_canon {
+                    short.push(pat);
+                    short_ids.push(sid);
+                }
+            }
         }
         let g = Arc::new(Self {
             grams,

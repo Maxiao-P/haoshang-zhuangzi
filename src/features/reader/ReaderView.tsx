@@ -3,6 +3,7 @@ import { useEffect, useState, useLayoutEffect, useRef } from 'react';
 import {
   BookOpen,
   Ellipsis,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   LocateFixed,
@@ -17,14 +18,14 @@ import {
   Save,
   NotebookPen,
 } from 'lucide-react';
-import { B, Modal, useNav, passageSource, fail, basket } from '../../lib/ui';
-import { callCommand, updateReadingPosition } from '../../lib/tauriApi';
-import { useSettingsStore } from '../../stores/useSettingsStore';
+import { B, Modal, useBeforeLeave, useNav, passageSource, fail, basket } from '../../lib/ui';
+import { callCommand } from '../../lib/tauriApi';
+import { bookRoute, useBookPosition } from './bookPosition';
 import { RubyPassageText, anchorFor } from '../../components/RubyPassageText';
 import { useChapter } from './useChapter';
 import { formatPassageTitle, useReadingAnchor } from './useReadingAnchor';
 import type { Note, Passage, Anchor, Annotation } from '../../types/contracts';
-import { chapterArt } from '../../assets/art/manifest';
+import { bookArt, chapterArt } from '../../assets/art/manifest';
 import { Annotations } from '../../components/Annotations';
 export { formatPassageTitle } from './useReadingAnchor';
 
@@ -54,12 +55,14 @@ function title(p: Passage) {
 }
 
 function Section({
+  bookTitle,
   chapterTitle,
   p,
   reload,
   focus,
   active,
 }: {
+  bookTitle: string;
   chapterTitle: string;
   active: boolean;
   focus: () => void;
@@ -112,12 +115,13 @@ function Section({
     await callCommand('upsert_annotation', { input: { ...a, passage_id: p.id, mark_type } });
     reload();
   }
-  const studio = (quote?: string) => go({ page: 'studio', id: p.id, quote, focus: expanded && !quote });
+  const studio = (quote?: string) =>
+    go({ page: 'studio', id: p.id, quote, focus: expanded && !quote });
   const write = (text?: string) => {
     select(undefined);
     open('quick', {
       passage: p.id,
-      source: passageSource(chapterTitle, p),
+      source: passageSource(chapterTitle, p, bookTitle),
       text: text ? '「' + text + '」\n' : '',
     });
   };
@@ -270,6 +274,7 @@ function Section({
 }
 export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
   const { go, revision } = useNav();
+  const [shelf, setShelf] = useState(false);
   const [division, choose] = useState('全部');
   const [visible, toggle] = useState(() => !window.matchMedia?.('(max-width: 940px)').matches);
   const [companion, showCompanion] = useState(true);
@@ -303,23 +308,10 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
   const previous = data?.passages[index - 1];
   const next = data?.passages[index + 1];
   const toc = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (!chapterId || !currentId) return;
-    const timer = window.setTimeout(() => {
-      updateReadingPosition(chapterId, currentId)
-        .then(() => {
-          useSettingsStore.setState((s) => ({
-            settings: {
-              ...s.settings,
-              last_chapter_id: chapterId,
-              last_passage_id: currentId,
-            },
-          }));
-        })
-        .catch(fail);
-    }, 400);
-    return () => clearTimeout(timer);
-  }, [chapterId, currentId]);
+  const bookId = data?.chapter.book_id;
+  const savePosition = useBookPosition(data?.chapter, currentId);
+  useBeforeLeave(savePosition);
+  useLayoutEffect(() => choose('全部'), [bookId]);
 
   useLayoutEffect(() => {
     if (chapterId && division !== '全部' && data?.chapter.division !== division) choose('全部');
@@ -364,7 +356,9 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
     </div>
   ) : null;
   if (!data) return retry ?? pending;
-  const { chapters, passages } = data;
+  const { chapters, passages, books } = data;
+  const divisions = [...new Set(chapters.map((c) => c.division))];
+  const multiple = divisions.length > 1;
   const at = chapters.findIndex((c) => c.id === chapterId);
   const turn = (chapter: string) => {
     go({ page: 'reader', chapter });
@@ -392,6 +386,7 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
   );
   const panel = current && (
     <Companion
+      bookTitle={data.chapter.book_title}
       chapterTitle={data.chapter.title}
       p={current}
       follow={follow}
@@ -407,52 +402,112 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
   return (
     <div className="reader">
       <aside className={visible ? 'toc' : 'folded'}>
-        <B icon={PanelLeft} aria-expanded={visible} onClick={() => toggle(!visible)}>
-          {visible ? '收起目录' : '展开目录'}
-        </B>
+        <div className="toc-head">
+          {visible && (
+            <B
+              className="book-switch"
+              aria-haspopup="dialog"
+              aria-expanded={shelf}
+              onClick={() => setShelf(true)}
+            >
+              《{data.chapter.book_title}》 <ChevronDown size={16} aria-hidden />
+            </B>
+          )}
+          <B icon={PanelLeft} aria-expanded={visible} onClick={() => toggle(!visible)}>
+            {visible ? '收起目录' : '展开目录'}
+          </B>
+        </div>
+        {shelf && (
+          <Modal title="书房书架" close={() => setShelf(false)}>
+            {[...new Set(books.map((b) => b.category))].map((category) => (
+              <section key={category} className="canon-category">
+                <h3 className="rule ochre">{category}</h3>
+                <div className="canon-grid">
+                  {books
+                    .filter((b) => b.category === category)
+                    .map((book) => {
+                      const current = book.id === bookId;
+                      const items = data.catalog.filter((c) => c.book_id === book.id);
+                      const notes = items.every((c) => c.note_count != null)
+                        ? items.reduce((n, c) => n + (c.note_count ?? 0), 0)
+                        : book.note_count;
+                      return (
+                        <button
+                          key={book.id}
+                          aria-current={current || undefined}
+                          disabled={!book.chapter_count}
+                          onClick={() => {
+                            setShelf(false);
+                            choose('全部');
+                            if (!current) go(bookRoute(book.id, data.catalog));
+                          }}
+                        >
+                          <img src={bookArt(book.cover_key || book.id)} alt="" />
+                          <strong>
+                            {book.title}
+                            {current && <small>在读</small>}
+                          </strong>
+                          <span>{book.subtitle}</span>
+                          <small>
+                            {book.dynasty} · {book.author}
+                          </small>
+                          <small>
+                            {book.chapter_count}篇 · 已记 {notes} 则 · 白话{' '}
+                            {book.interpretation_count} 段
+                          </small>
+                        </button>
+                      );
+                    })}
+                </div>
+              </section>
+            ))}
+            <B onClick={() => go({ page: 'shelf' })}>前往藏书架总览 →</B>
+          </Modal>
+        )}
         {visible && (
           <>
-            <div className="reader-switch" role="group" aria-label="篇类">
-              {['全部', '内篇', '外篇', '杂篇'].map((d) => (
-                <B key={d} aria-pressed={division === d} onClick={() => choose(d)}>
-                  {d}
-                </B>
-              ))}
-            </div>
-            <nav ref={toc} aria-label="庄子三十三篇">
-              {Object.entries({ 内篇: '七卷', 外篇: '十五卷', 杂篇: '十一卷' }).map(
-                ([d, count]) =>
-                  (division === '全部' || d === division) && (
-                    <section key={d}>
-                      {division === '全部' && (
-                        <h3>
-                          {d} · {count}
-                        </h3>
-                      )}
-                      {chapters
-                        .filter((c) => c.division === d)
-                        .map((c) => (
-                          <button
-                            key={c.id}
-                            className="chapter-row"
-                            aria-current={chapterId === c.id ? 'page' : undefined}
-                            onClick={() => turn(c.id)}
-                          >
-                            <span className="chapter-thumb">
-                              <img src={chapterArt(c.id)} loading="lazy" alt="" />
-                            </span>
-                            <span>
-                              <strong>{c.title}</strong>
-                              <small>
-                                {c.passage_count}节
-                                {!!(c.interpretation_count || c.note_count) && ' · 已记'}
-                              </small>
-                            </span>
-                          </button>
-                        ))}
-                    </section>
-                  ),
-              )}
+            {multiple && (
+              <div className="reader-switch" role="group" aria-label="篇类">
+                {['全部', ...divisions].map((d) => (
+                  <B key={d} aria-pressed={division === d} onClick={() => choose(d)}>
+                    {d}
+                  </B>
+                ))}
+              </div>
+            )}
+            <nav ref={toc} aria-label={data.chapter.book_title + '目录'}>
+              {divisions.map((d) => {
+                if (division !== '全部' && division !== d) return null;
+                const group = chapters.filter((c) => c.division === d);
+                return (
+                  <section key={d}>
+                    {multiple && division === '全部' && (
+                      <h3>
+                        {d} · {group.length}篇
+                      </h3>
+                    )}
+                    {group.map((c) => (
+                      <button
+                        key={c.id}
+                        className="chapter-row"
+                        aria-current={chapterId === c.id ? 'page' : undefined}
+                        onClick={() => turn(c.id)}
+                      >
+                        <span className="chapter-thumb">
+                          <img src={chapterArt(c.id, c.book_id)} loading="lazy" alt="" />
+                        </span>
+                        <span>
+                          <strong>{c.title}</strong>
+                          <small>
+                            {c.passage_count}节
+                            {!!(c.interpretation_count || c.note_count) && ' · 已记'}
+                          </small>
+                        </span>
+                      </button>
+                    ))}
+                  </section>
+                );
+              })}
             </nav>
           </>
         )}
@@ -461,7 +516,7 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
         {retry}
         <div className="chapter-leaf" key={chapterId}>
           <header className="scroll-art">
-            <img data-chapter={chapterId} src={chapterArt(chapterId)} alt="" />
+            <img data-chapter={chapterId} src={chapterArt(chapterId, bookId)} alt="" />
             <div>
               <h1>
                 {data.chapter.title} <i className="seal">{data.chapter.division}</i>
@@ -471,6 +526,7 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
           </header>
           {passages.map((p) => (
             <Section
+              bookTitle={data.chapter.book_title}
               chapterTitle={data.chapter.title}
               key={p.id}
               p={p}
@@ -504,7 +560,11 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
           </>
         ) : (
           <aside className={companion ? 'companion' : 'companion collapsed'}>
-            <B icon={PanelRight} aria-expanded={companion} onClick={() => showCompanion(!companion)}>
+            <B
+              icon={PanelRight}
+              aria-expanded={companion}
+              onClick={() => showCompanion(!companion)}
+            >
               {companion ? '收起伴读' : '展开伴读'}
             </B>
             {companion && panel}
@@ -515,6 +575,7 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
 }
 
 type CompanionProps = {
+  bookTitle: string;
   chapterTitle: string;
   p: Passage;
   follow: boolean;
@@ -524,7 +585,16 @@ type CompanionProps = {
   locate: () => void;
 };
 
-function Companion({ chapterTitle, p, follow, setFollow, previous, next, locate }: CompanionProps) {
+function Companion({
+  bookTitle,
+  chapterTitle,
+  p,
+  follow,
+  setFollow,
+  previous,
+  next,
+  locate,
+}: CompanionProps) {
   const { go, open, revision } = useNav();
   const cache = useRef(new Map<string, { count: number; notes: Note[] }>());
   const [result, setResult] = useState<{ id: string; notes?: Note[]; error?: boolean }>();
@@ -594,7 +664,9 @@ function Companion({ chapterTitle, p, follow, setFollow, previous, next, locate 
             </B>
             <B
               icon={PenLine}
-              onClick={() => open('quick', { passage: p.id, source: passageSource(chapterTitle, p) })}
+              onClick={() =>
+                open('quick', { passage: p.id, source: passageSource(chapterTitle, p, bookTitle) })
+              }
             >
               记一条感悟
             </B>

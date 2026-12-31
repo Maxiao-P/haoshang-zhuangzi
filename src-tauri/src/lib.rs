@@ -24,6 +24,7 @@ impl AppState {
 }
 pub fn run() {
     let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+        study::list_books,
         study::list_chapters,
         study::update_reading_position,
         study::list_lessons_with_preview,

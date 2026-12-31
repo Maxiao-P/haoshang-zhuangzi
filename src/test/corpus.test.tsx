@@ -14,7 +14,7 @@ it('全书预览与桌面保持同样的分段、来源和权限，所有章旨�
     scholars = 0,
     emphasis = 0,
     strong = 0;
-  for (const c of previewCommand('list_chapters') as Chapter[]) {
+  for (const c of previewCommand('list_chapters', { bookId: 'zhuangzi' }) as Chapter[]) {
     for (let i = 1; i <= c.passage_count; i++) {
       const id = c.id + '_p' + String(i).padStart(3, '0');
       const {

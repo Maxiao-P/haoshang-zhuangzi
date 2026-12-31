@@ -3,7 +3,7 @@ import { BookOpen, Plus, Save, Columns2 } from 'lucide-react';
 import { B, toast, useTask } from '../../lib/ui';
 import { callCommand } from '../../lib/tauriApi';
 import { Annotations, renderEmphasis } from '../../components/Annotations';
-import { plainSource } from '../../lib/sources';
+import { ancientSource, plainSource } from '../../lib/sources';
 import type { Reference, Source, Studio } from '../../types/contracts';
 export function References({
   data,
@@ -32,62 +32,74 @@ export function References({
     [form, expand] = useState(false),
     [source, select] = useState(sources.at(-1)?.id ?? '');
   const { run, busy } = useTask();
-  const [tab, show] = useState(
-    !data.builtin_references.length && !data.passage.builtin_plain && entries.length ? 3 : 0,
+  const hasAncient = data.builtin_references.some((r) => r.kind === 'ancient_note');
+  const hasScholar = data.builtin_references.some((r) => r.kind === 'scholar_translation');
+  const labels = {
+    plain: '通俗白话',
+    ancient_note: '古注参考',
+    scholar_translation: '名家对照',
+    commentary: '章旨与详解',
+    excerpts: '我的书摘',
+  };
+  const [tab, show] = useState<keyof typeof labels>(
+    !data.builtin_references.length && !data.passage.builtin_plain && entries.length
+      ? 'excerpts'
+      : 'plain',
   );
-  const list = data.builtin_references.filter((r) =>
-    tab === 0
-      ? r.kind === 'plain'
-      : tab === 1
-        ? r.kind === 'scholar_translation'
-        : ['commentary', 'ancient_note'].includes(r.kind),
-  );
+  const list = data.builtin_references.filter((r) => r.kind === tab);
   return (
     <section className="paper-surface pad stack">
       <h2>看懂意思</h2>
-      <div className="tabs">
-        {['通俗白话', '名家对照', '章旨与详解', '我的书摘'].map((v, i) => (
-          <button key={v} aria-pressed={tab === i} onClick={() => show(i)}>
-            {v}
-          </button>
-        ))}
+      <div className="tabs" role="group" aria-label="参考资料">
+        {(Object.keys(labels) as (keyof typeof labels)[]).map((kind) => {
+          if (kind === 'ancient_note' && !hasAncient) return null;
+          if (kind === 'scholar_translation' && hasAncient && !hasScholar) return null;
+          return (
+            <button key={kind} aria-pressed={tab === kind} onClick={() => show(kind)}>
+              {labels[kind]}
+            </button>
+          );
+        })}
       </div>
       <div key={tab} className="reference-body">
-        {tab !== 3 ? (
+        {tab !== 'excerpts' ? (
           <>
-            {tab === 1 && list.length > 0 && (
+            {tab === 'scholar_translation' && list.length > 0 && (
               <p className="wash quiet">
                 仅供本机个人研学对照，按本节节选，不发送给 AI，也不导出至学员画面、PPTX 或讲义
               </p>
             )}
             {list.map((r) => (
-              <article key={r.id}>
+              <article key={r.id} data-kind={r.kind}>
                 <h3 className="source-credit">
                   <BookOpen size={17} aria-hidden />
                   <span>
-                    {r.author ? r.author + ' · ' : ''}
-                    {r.source_title || (tab === 0 ? plainSource : '')}
+                    {r.kind === 'ancient_note'
+                      ? '古注来源 · ' + ancientSource(r)
+                      : [r.author, r.source_title || (tab === 'plain' ? plainSource : '')]
+                          .filter(Boolean)
+                          .join(' · ')}
                   </span>
                 </h3>
                 <p className="prose zhuangzi-plain">{renderEmphasis(r.content)}</p>
               </article>
             ))}
             {!list.length &&
-              (tab === 0 && data.passage.builtin_plain ? (
+              (tab === 'plain' && data.passage.builtin_plain ? (
                 <article>
                   <h3 className="source-credit">{plainSource}</h3>
                   <p className="prose zhuangzi-plain">{data.passage.builtin_plain}</p>
                 </article>
-              ) : tab === 1 ? (
+              ) : tab === 'scholar_translation' ? (
                 <div className="stack wash">
                   <p>本节暂未收录名家对照，可先参考通俗白话或添加手头书本摘录</p>
                   <div className="row">
-                    <B kind="secondary" onClick={() => show(0)}>
+                    <B kind="secondary" onClick={() => show('plain')}>
                       看通俗白话
                     </B>
                     <B
                       onClick={() => {
-                        show(3);
+                        show('excerpts');
                         expand(true);
                       }}
                     >
@@ -98,7 +110,7 @@ export function References({
               ) : (
                 <p>本节暂无相关资料。</p>
               ))}
-            {tab === 0 && (
+            {tab === 'plain' && (
               <Annotations
                 items={
                   list[0]?.annotations.length
@@ -252,7 +264,7 @@ export function References({
           </>
         )}
       </div>
-      {tab !== 3 && (
+      {tab !== 'excerpts' && (
         <label>
           我记下的要点
           <textarea

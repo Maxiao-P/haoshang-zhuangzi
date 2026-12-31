@@ -16,7 +16,7 @@ it('导航复用同一条游墨，切页、进入化译和调整窗口后跟随�
   const { container, rerender } = render(<TopNav page="home" />);
   const ink = container.querySelector<HTMLElement>('.nav-ink')!;
   expect(ink).not.toHaveAttribute('data-ready');
-  const reader = screen.getByRole('button', { name: '研读庄子' });
+  const reader = screen.getByRole('button', { name: '研读经典' });
   let left = 104;
   reader.getBoundingClientRect = () => new DOMRect(left + 0.25, 0, 94.5, 46);
   rerender(<TopNav page="reader" />);

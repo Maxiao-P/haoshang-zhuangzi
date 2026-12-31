@@ -67,12 +67,28 @@ pub fn resolve_anchor_offset(text: &str, a: &Anchor) -> Resolution {
     }
     unknown
 }
-const CHAPTERS:&str="SELECT c.*,(SELECT count(*) FROM passages WHERE chapter_id=c.id) passage_count,
+const BOOKS: &str = "SELECT b.id,b.title,b.subtitle,b.category,b.dynasty,b.author,b.description,b.cover_key,
+ b.divisions_json divisions,b.order_index,b.is_builtin,b.enabled,
+ (SELECT count(*) FROM chapters WHERE book_id=b.id) chapter_count,
+ (SELECT count(*) FROM chapters c JOIN passages p ON c.id=p.chapter_id WHERE c.book_id=b.id) passage_count,
+ (SELECT count(*) FROM chapters c JOIN passages p ON c.id=p.chapter_id JOIN interpretations i ON i.passage_id=p.id WHERE c.book_id=b.id AND trim(i.content)<>'') interpretation_count,
+ (SELECT count(*) FROM chapters c JOIN passages p ON c.id=p.chapter_id JOIN notes n ON n.passage_id=p.id WHERE c.book_id=b.id) note_count
+ FROM books b";
+
+pub fn list_books(c: &Connection) -> Result<Vec<V>> {
+    rows(
+        c,
+        &format!("{BOOKS} WHERE b.enabled=1 ORDER BY b.order_index,b.id"),
+        [],
+    )
+}
+
+const CHAPTERS:&str="SELECT c.*,b.title book_title,(SELECT count(*) FROM passages WHERE chapter_id=c.id) passage_count,
  (SELECT count(*) FROM interpretations i JOIN passages p ON p.id=i.passage_id WHERE p.chapter_id=c.id AND trim(i.content)<>'') interpretation_count,
  (SELECT count(*) FROM notes n JOIN passages p ON p.id=n.passage_id WHERE p.chapter_id=c.id) note_count,
- (SELECT count(*) FROM annotations a JOIN passages p ON p.id=a.passage_id WHERE p.chapter_id=c.id) annotation_count FROM chapters c";
-pub fn list_chapters(c: &Connection) -> Result<Vec<V>> {
-    rows(c, &format!("{CHAPTERS} ORDER BY order_index"), [])
+ (SELECT count(*) FROM annotations a JOIN passages p ON p.id=a.passage_id WHERE p.chapter_id=c.id) annotation_count FROM chapters c JOIN books b ON b.id=c.book_id";
+pub fn list_chapters(c: &Connection, book_id: Option<String>) -> Result<Vec<V>> {
+    rows(c, &format!("{CHAPTERS} WHERE b.enabled=1 AND (?1 IS NULL OR c.book_id=?1) ORDER BY b.order_index,c.order_index"), [book_id])
 }
 const PASSAGES:&str="SELECT p.id,p.chapter_id,p.order_index,p.section_title,p.original,p.content_traditional,p.ruby_json ruby_items,
  (SELECT content FROM builtin_references WHERE passage_id=p.id AND kind='plain' ORDER BY order_index LIMIT 1) builtin_plain,
@@ -112,13 +128,20 @@ pub fn update_reading_position(
     chapter_id: String,
     passage_id: Option<String>,
 ) -> Result<()> {
-    one(
-        c,
-        "SELECT id FROM passages WHERE chapter_id=?1 AND (?2 IS NULL OR id=?2) LIMIT 1",
-        params![chapter_id, passage_id],
+    let book: String = c.query_row(
+        "SELECT c.book_id FROM chapters c JOIN passages p ON p.chapter_id=c.id WHERE c.id=?1 AND (?2 IS NULL OR p.id=?2) LIMIT 1",
+        params![chapter_id, passage_id], |row| row.get(0)
     )?;
-    setting(c, "last_chapter_id", &json!(chapter_id))?;
-    setting(c, "last_passage_id", &json!(passage_id))
+    let mut positions = settings(c)?["book_positions"].take();
+    if !positions.is_object() {
+        positions = json!({});
+    }
+    positions[&book] = json!({"chapter_id":chapter_id,"passage_id":passage_id});
+    c.execute("INSERT INTO app_settings(key,value) VALUES
+        ('last_book_id',json_quote(?1)),('last_chapter_id',json_quote(?2)),('last_passage_id',json_quote(?3)),('book_positions',?4)
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        params![book,chapter_id,passage_id,positions.to_string()])?;
+    Ok(())
 }
 pub fn update_passage_section_title(
     c: &Connection,
@@ -226,6 +249,7 @@ pub fn save_interpretation(
 }
 #[derive(Deserialize, Default)]
 pub struct NoteFilter {
+    pub book_id: Option<String>,
     pub passage_id: Option<String>,
     pub note_type: Option<String>,
     pub in_weekly_basket: Option<bool>,
@@ -247,23 +271,36 @@ pub struct NoteInput {
 }
 const NOTES: &str = "SELECT n.id, n.passage_id, n.annotation_id, n.note_type, n.title, n.content,
     n.tags_json tags, n.in_weekly_basket, n.created_at, n.updated_at,
-    p.chapter_id, c.title chapter_title, p.order_index passage_order_index, p.section_title
+    c.book_id, b.title book_title, p.chapter_id, c.title chapter_title, p.order_index passage_order_index, p.section_title
     FROM notes n
     LEFT JOIN passages p ON p.id = n.passage_id
-    LEFT JOIN chapters c ON c.id = p.chapter_id";
+    LEFT JOIN chapters c ON c.id = p.chapter_id LEFT JOIN books b ON b.id=c.book_id";
 pub fn list_notes(c: &Connection, filter: Option<NoteFilter>) -> Result<Vec<V>> {
     let f = filter.unwrap_or_default();
     let mut notes = rows(
         c,
-        &format!("{NOTES} WHERE (?1 IS NULL OR n.passage_id=?1)
+        &format!(
+            "{NOTES} WHERE (?1 IS NULL OR n.passage_id=?1)
             AND (?2 IS NULL OR n.note_type=?2)
             AND (?3 IS NULL OR n.in_weekly_basket=?3)
             AND (?4 IS NULL OR EXISTS(SELECT 1 FROM json_each(n.tags_json) WHERE value=?4))
-            ORDER BY n.updated_at DESC,n.rowid DESC"),
-        params![f.passage_id, f.note_type, f.in_weekly_basket, f.tag],
+            AND (?5 IS NULL OR c.book_id=?5)
+            ORDER BY n.updated_at DESC,n.rowid DESC"
+        ),
+        params![
+            f.passage_id,
+            f.note_type,
+            f.in_weekly_basket,
+            f.tag,
+            f.book_id
+        ],
     )?;
     if let Some(q) = f.query {
-        retain_hits(&mut notes, &normalize(&q), &["title", "content", "tags", "chapter_title", "section_title"])
+        retain_hits(
+            &mut notes,
+            &normalize(&q),
+            &["title", "content", "tags", "chapter_title", "section_title"],
+        )
     }
     Ok(notes)
 }
@@ -289,20 +326,24 @@ fn retain_hits(data: &mut Vec<V>, q: &str, fields: &[&str]) {
                 .any(|k| normalize(&v[k].to_string()).contains(q))
     })
 }
-pub fn global_search(c: &Connection, query: String) -> Result<V> {
+pub fn global_search(c: &Connection, query: String, book_id: Option<String>) -> Result<V> {
     let q = normalize(&query);
-    let mut ps=rows(c,"SELECT p.id,p.chapter_id,c.title chapter_title,p.section_title,p.original FROM passages p JOIN chapters c ON c.id=p.chapter_id ORDER BY c.order_index,p.order_index",[])?;
+    let mut ps=rows(c,"SELECT p.id,p.chapter_id,c.book_id,b.title book_title,c.title chapter_title,p.section_title,p.original FROM passages p JOIN chapters c ON c.id=p.chapter_id JOIN books b ON b.id=c.book_id WHERE (?1 IS NULL OR c.book_id=?1) ORDER BY b.order_index,c.order_index,p.order_index",[&book_id])?;
     retain_hits(&mut ps, &q, &["chapter_title", "section_title", "original"]);
-    let mut it = rows(c, "SELECT * FROM interpretations", [])?;
+    let mut it = rows(c, "SELECT i.* FROM interpretations i JOIN passages p ON p.id=i.passage_id JOIN chapters c ON c.id=p.chapter_id WHERE (?1 IS NULL OR c.book_id=?1)", [&book_id])?;
     retain_hits(&mut it, &q, &["content"]);
     let notes = list_notes(
         c,
         Some(NoteFilter {
             query: Some(query),
+            book_id: book_id.clone(),
             ..Default::default()
         }),
     )?;
-    let mut ls=rows(c,"SELECT l.id,l.title,l.core_takeaway,l.status,l.lesson_date,l.reflection_resonance,l.reflection_unclear,l.reflection_next,coalesce(l.snapshot_json,(SELECT group_concat(title||' '||content) FROM lesson_blocks WHERE lesson_id=l.id)) body FROM lessons l",[])?;
+    let mut ls=rows(c,"SELECT l.id,l.title,l.core_takeaway,l.status,l.lesson_date,l.reflection_resonance,l.reflection_unclear,l.reflection_next,coalesce(l.snapshot_json,(SELECT group_concat(title||' '||content) FROM lesson_blocks WHERE lesson_id=l.id)) body FROM lessons l
+        WHERE ?1 IS NULL OR EXISTS(SELECT 1 FROM lesson_blocks lb LEFT JOIN notes n ON n.id=lb.note_id
+        JOIN passages p ON p.id=lb.passage_id OR p.id=n.passage_id JOIN chapters c ON c.id=p.chapter_id
+        WHERE lb.lesson_id=l.id AND c.book_id=?1)",[book_id])?;
     retain_hits(
         &mut ls,
         &q,
@@ -324,12 +365,21 @@ pub fn get_home_summary(c: &Connection) -> Result<V> {
     let s = settings(c)?;
     let chapter = one(
         c,
-        &format!("{CHAPTERS} WHERE id=?"),
+        &format!("{CHAPTERS} WHERE c.id=?"),
         [s["last_chapter_id"].as_str()],
     )?;
+    let books = list_books(c)?;
+    let last_book = match books.iter().find(|b| b["id"] == chapter["book_id"]) {
+        Some(book) => book.clone(),
+        None => one(
+            c,
+            &format!("{BOOKS} WHERE b.id=?"),
+            [chapter["book_id"].as_str()],
+        )?,
+    };
     let passage=one(c,"SELECT id,chapter_id,order_index,section_title,original FROM passages WHERE chapter_id=? ORDER BY (id IS ? ) DESC,order_index LIMIT 1",params![chapter["id"].as_str(),s["last_passage_id"].as_str()])?;
     let lesson=rows(c,"SELECT * FROM lessons WHERE status!='completed' ORDER BY (date(lesson_date,'weekday 0')=date('now','localtime','weekday 0')) DESC,status='preparing' DESC,updated_at DESC LIMIT 1",[])?.pop();
     Ok(
-        json!({"last_chapter":chapter,"last_passage":passage,"current_lesson":lesson,"last_lesson_carryover":crate::commands::lesson::carryover(c)?,"recent_notes":rows(c,&format!("{NOTES} ORDER BY n.updated_at DESC,n.rowid DESC LIMIT 5"),[])?, "basket_count":c.query_row("SELECT count(*) FROM notes WHERE in_weekly_basket=1",[],|r|r.get::<_,i64>(0))?}),
+        json!({"books":books,"last_book":last_book,"last_chapter":chapter,"last_passage":passage,"current_lesson":lesson,"last_lesson_carryover":crate::commands::lesson::carryover(c)?,"recent_notes":rows(c,&format!("{NOTES} ORDER BY n.updated_at DESC,n.rowid DESC LIMIT 5"),[])?, "basket_count":c.query_row("SELECT count(*) FROM notes WHERE in_weekly_basket=1",[],|r|r.get::<_,i64>(0))?}),
     )
 }

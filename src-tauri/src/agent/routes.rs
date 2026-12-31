@@ -11,7 +11,7 @@ fn missing() -> Reply {
     Ok((404, json!({"error":"资源不存在"})))
 }
 const LESSONS:&str="SELECT id,title,lesson_date share_date,core_takeaway goal,template,status,revision,source,updated_at,(SELECT count(*) FROM lesson_blocks WHERE lesson_id=l.id) block_count FROM lessons l";
-const CHAPTERS:&str="SELECT id,title,division AS [group],order_index,(SELECT count(*) FROM passages WHERE chapter_id=c.id) passage_count FROM chapters c";
+const CHAPTERS:&str="SELECT c.id,c.title,c.book_id,b.title book_title,c.division AS [group],c.order_index,(SELECT count(*) FROM passages WHERE chapter_id=c.id) passage_count FROM chapters c JOIN books b ON b.id=c.book_id WHERE b.enabled=1";
 
 pub(super) fn route(s: &Session, p: &Parts, data: &[u8]) -> Reply {
     let Some(path) = p.uri.path().strip_prefix("/api/v1/") else {
@@ -41,19 +41,24 @@ pub(super) fn route(s: &Session, p: &Parts, data: &[u8]) -> Reply {
     let c = conn.transaction()?;
     let query = url::form_urlencoded::parse(p.uri.query().unwrap_or("").as_bytes())
         .collect::<std::collections::HashMap<_, _>>();
+    let book = query.get("book_id").map(|s| s.as_ref());
     let chapter = query.get("chapter_id").map(|s| s.as_ref());
     let kind = query.get("kind").map(|s| s.as_ref());
     let guard = Guard::load(&c)?;
     let mut value = match parts.as_slice() {
-        ["schema" | "chapters", ..] if !scopes.read_canon_and_templates => return deny(),
+        ["schema" | "books" | "chapters", ..] if !scopes.read_canon_and_templates => return deny(),
         ["schema"] => schema::describe(scopes),
+        ["books"] => json!(db::rows(&c,"SELECT id,title,subtitle,category,dynasty,author,description,cover_key,divisions_json divisions,order_index,is_builtin,enabled,
+            (SELECT count(*) FROM chapters WHERE book_id=b.id) chapter_count,
+            (SELECT count(*) FROM passages p JOIN chapters c ON c.id=p.chapter_id WHERE c.book_id=b.id) passage_count
+            FROM books b WHERE enabled=1 ORDER BY order_index,id",[])?),
         ["chapters"] => json!(db::rows(
             &c,
-            &format!("{CHAPTERS} ORDER BY order_index"),
-            []
+            &format!("{CHAPTERS} AND (?1 IS NULL OR c.book_id=?1) ORDER BY b.order_index,c.order_index"),
+            [book]
         )?),
         ["chapters", id] => {
-            let Some(mut ch) = db::rows(&c, &format!("{CHAPTERS} WHERE id=?"), [id])?.pop() else {
+            let Some(mut ch) = db::rows(&c, &format!("{CHAPTERS} AND c.id=?"), [id])?.pop() else {
                 return missing();
             };
             let mut ps=db::rows(&c,"SELECT id,order_index,section_title,original,ruby_json reading_aids FROM passages WHERE chapter_id=? ORDER BY order_index",[id])?;
@@ -70,9 +75,9 @@ pub(super) fn route(s: &Session, p: &Parts, data: &[u8]) -> Reply {
             if (basket && !scopes.read_basket) || (!basket && !scopes.read_my_notes) {
                 return deny();
             }
-            let mut notes=db::rows(&c,"SELECT n.id,passage_id,n.title,n.content,n.note_type,n.note_type kind,n.tags_json tags FROM notes n LEFT JOIN passages p ON p.id=n.passage_id
+            let mut notes=db::rows(&c,"SELECT n.id,passage_id,n.title,n.content,n.note_type,n.note_type kind,n.tags_json tags FROM notes n LEFT JOIN passages p ON p.id=n.passage_id LEFT JOIN chapters c ON c.id=p.chapter_id
  WHERE (?1=0 OR in_weekly_basket=1) AND (?2 IS NULL OR chapter_id=?2) AND (?3 IS NULL OR note_type=?3)
- AND note_type IN ('quote','insight','question','fable','life_case') ORDER BY updated_at DESC",params![basket,chapter,kind])?;
+ AND (?4 IS NULL OR c.book_id=?4) AND note_type IN ('quote','insight','question','fable','life_case') ORDER BY updated_at DESC",params![basket,chapter,kind,book])?;
             notes.retain(|n| !private_note(n));
             json!(notes)
         }
@@ -80,7 +85,7 @@ pub(super) fn route(s: &Session, p: &Parts, data: &[u8]) -> Reply {
             if !scopes.read_my_interpretations {
                 return deny();
             }
-            json!(db::rows(&c,"SELECT passage_id,i.content,i.is_finalized,i.updated_at FROM interpretations i JOIN passages p ON p.id=i.passage_id WHERE (?1 IS NULL OR chapter_id=?1) ORDER BY updated_at DESC",[chapter])?)
+            json!(db::rows(&c,"SELECT passage_id,i.content,i.is_finalized,i.updated_at FROM interpretations i JOIN passages p ON p.id=i.passage_id JOIN chapters c ON c.id=p.chapter_id WHERE (?1 IS NULL OR chapter_id=?1) AND (?2 IS NULL OR c.book_id=?2) ORDER BY updated_at DESC",params![chapter,book])?)
         }
         ["lessons"] => json!(db::rows(
             &c,

@@ -33,11 +33,11 @@ fn note_sources_follow_passages() -> Result<()> {
     for q in ["逍遥游", "齐谐"] {
         let filter = from_value(json!({"query":q}))?;
         check(&list_notes(&c, Some(filter))?[0]);
-        check(&global_search(&c, q.into())?["notes"][0]);
+        check(&global_search(&c, q.into(), None)?["notes"][0]);
     }
     update_passage_section_title(&c, pid.into(), "新题".into())?;
     assert_eq!(
-        global_search(&c, "新题".into())?["notes"][0]["section_title"],
+        global_search(&c, "新题".into(), None)?["notes"][0]["section_title"],
         "新题"
     );
     let free = upsert_note(
@@ -71,7 +71,9 @@ fn seed_and_resume() -> Result<()> {
     c.execute("DELETE FROM notes", [])?;
     drop(c);
     let c = open(&dir.path().join("test.db"))?;
-    assert_eq!(list_chapters(&c)?.len(), 33);
+    assert_eq!(list_books(&c)?.len(), 5);
+    assert_eq!(list_chapters(&c, None)?.len(), 70);
+    assert_eq!(list_chapters(&c, Some("zhuangzi".into()))?.len(), 33);
     assert!(list_notes(&c, None)?.is_empty() && list_lessons(&c)?.is_empty());
     let mut terms = vec![];
     for id in ["ch_01", "ch_02", "ch_03"] {
@@ -109,7 +111,7 @@ fn seed_and_resume() -> Result<()> {
     get_passage_studio(&c, P.into())?;
     update_reading_position(&c, "ch_03".into(), Some(P.into()))?;
     assert_eq!(get_home_summary(&c)?["last_passage"]["id"], P);
-    assert!(!global_search(&c, "魚其名，為鯤".into())?["passages"]
+    assert!(!global_search(&c, "魚其名，為鯤".into(), None)?["passages"]
         .as_array()
         .unwrap()
         .is_empty());
@@ -270,7 +272,8 @@ fn online_backup_and_archive() -> Result<()> {
     let file = out.join("haoshang.sqlite");
     assert!(file.exists());
     let copy = Connection::open(file)?;
-    assert_eq!(list_chapters(&copy)?.len(), 33);
+    assert_eq!(list_chapters(&copy, None)?.len(), 70);
+    assert_eq!(list_chapters(&copy, Some("zhuangzi".into()))?.len(), 33);
     assert_eq!(
         copy.query_row("SELECT content FROM interpretations", [], |r| r
             .get::<_, String>(0))?,
@@ -284,7 +287,8 @@ use haoshang_zhuangzi_lib::commands::{ai::reject_private_references, decks::*};
 fn whole_book_readings_and_permissions() -> Result<()> {
     let (dir, c) = fixture();
     assert!(!dir.path().join("backups").exists());
-    let chapters = list_chapters(&c)?;
+    assert_eq!(list_chapters(&c, None)?.len(), 70);
+    let chapters = list_chapters(&c, Some("zhuangzi".into()))?;
     assert_eq!(chapters.len(), 33);
     let mut count = 0;
     let mut scholars = 0;
@@ -711,7 +715,13 @@ fn corpus_integrity_after_upgrade() -> Result<()> {
         };
         assert_eq!(r["source_title"], title);
     }
-    assert_eq!(counts, [162, 162, 266]);
+    assert_eq!(counts, [794, 794, 266]);
+    let ancient_count: i64 = c.query_row(
+        "SELECT count(*) FROM builtin_references WHERE kind='ancient_note'",
+        [],
+        |r| r.get(0),
+    )?;
+    assert_eq!(ancient_count, 632);
     let ruby: String = c.query_row(
         "SELECT ruby_json FROM passages WHERE id='ch_17_p007'",
         [],

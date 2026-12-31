@@ -19,7 +19,8 @@ export const pushToast = toast;
 export const fail = (e: unknown) => toast(formatError(e));
 export const pages = {
   home: '今日书房',
-  reader: '研读庄子',
+  shelf: '藏书架',
+  reader: '研读经典',
   notes: '我的手记',
   lesson: '课件讲堂',
 };
@@ -36,22 +37,31 @@ export type Route = {
 export type Overlay = 'reading' | 'settings' | 'search' | 'quick';
 export type Draft = { note?: Note; passage?: string; text?: string; source?: string };
 
+export function workTitle(book?: string | null, chapter?: string | null) {
+  return book && book !== chapter ? [book, chapter].filter(Boolean).join('·') : chapter || '';
+}
+
 export function formatNoteSource(
-  note: Pick<Note, 'chapter_title' | 'passage_order_index' | 'section_title'>,
+  note: Pick<Note, 'book_title' | 'chapter_title' | 'passage_order_index' | 'section_title'>,
   compact = false,
 ) {
   const { chapter_title: chapter, passage_order_index: order, section_title: title } = note;
-  const name = chapter ? (compact ? chapter : `《${chapter}》`) : '';
+  const work = workTitle(note.book_title, chapter);
+  const name = work && !compact ? '《' + work + '》' : work;
   const section = order == null ? '' : `第${order}节`;
   const label = [name, section].filter(Boolean).join(compact ? ' · ' : '· ');
-  return compact ? label : [label, title?.trim()].filter(Boolean).join(' ');
+  return compact || (chapter && chapter === note.book_title)
+    ? label
+    : [label, title?.trim()].filter(Boolean).join(' ');
 }
 
 export function passageSource(
   chapter: string | undefined,
   p: { order_index: number; section_title: string },
+  book?: string,
 ) {
   return formatNoteSource({
+    book_title: book,
     chapter_title: chapter,
     passage_order_index: p.order_index,
     section_title: p.section_title,
@@ -115,7 +125,8 @@ export function Modal({
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const prev = document.activeElement as HTMLElement;
-    const focusTarget = ref.current?.querySelector<HTMLElement>('[data-initial-focus]') ?? ref.current;
+    const focusTarget =
+      ref.current?.querySelector<HTMLElement>('[data-initial-focus]') ?? ref.current;
     focusTarget?.focus();
     return () => prev?.focus();
   }, []);
