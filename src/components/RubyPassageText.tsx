@@ -1,4 +1,5 @@
 import { useState, useEffect, type ReactNode } from 'react';
+import { ReadingPopover } from './ReadingPopover';
 import type { Passage, Ruby, Anchor } from '../types/contracts';
 import { useSettingsStore } from '../stores/useSettingsStore';
 export function anchorFor(text: string, start = 0, end = text.length): Anchor {
@@ -27,10 +28,13 @@ type Props = {
 };
 export function RubyPassageText({ passage: p, showRuby, traditional, passive, onSelection }: Props) {
   const settings = useSettingsStore((s) => s.settings);
-  const [tip, set] = useState<{ item: Ruby; x: number; y: number }>();
+  const [tip, set] = useState<{ item: Ruby; rect: DOMRect }>();
   useEffect(() => {
     if (!tip) return;
-    const hide = () => set(undefined);
+    const hide = (e: Event) => {
+      if (e.target instanceof Element && e.target.closest('.gloss-popover')) return;
+      set(undefined);
+    };
     document.addEventListener('pointerdown', hide);
     document.addEventListener('keydown', hide);
     document.addEventListener('scroll', hide, true);
@@ -79,12 +83,7 @@ export function RubyPassageText({ passage: p, showRuby, traditional, passive, on
     }
     const reveal = (el: HTMLElement) => {
       if (window.getSelection()?.toString()) return;
-      const rect = el.getBoundingClientRect();
-      set({
-        item,
-        x: Math.max(8, Math.min(innerWidth - 328, rect.left)),
-        y: Math.max(8, Math.min(innerHeight - 155, rect.bottom + 6)),
-      });
+      set({ item, rect: el.getBoundingClientRect() });
     };
     const props = passive
       ? {}
@@ -93,7 +92,11 @@ export function RubyPassageText({ passage: p, showRuby, traditional, passive, on
           tabIndex: 0,
           onClick: (e: React.MouseEvent<HTMLElement>) => reveal(e.currentTarget),
           onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
-            if (e.key === 'Enter') reveal(e.currentTarget);
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              e.stopPropagation();
+              reveal(e.currentTarget);
+            }
           },
         };
     const end = i + item.term.length;
@@ -133,12 +136,13 @@ export function RubyPassageText({ passage: p, showRuby, traditional, passive, on
         {nodes}
       </div>
       {tip && (
-        <aside className="gloss-popover" role="tooltip" style={{ left: tip.x, top: tip.y }}>
-          <strong>
-            {tip.item.term}　{tip.item.pinyin}
-          </strong>
-          <div>{tip.item.gloss}</div>
-        </aside>
+        <ReadingPopover rect={tip.rect} gloss>
+          <div className="gloss-heading">
+            <strong>{tip.item.term}</strong>
+            <span lang="zh-Latn">{tip.item.pinyin}</span>
+          </div>
+          <p>{tip.item.gloss}</p>
+        </ReadingPopover>
       )}
     </>
   );

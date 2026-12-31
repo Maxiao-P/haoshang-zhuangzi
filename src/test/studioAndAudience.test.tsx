@@ -1,5 +1,5 @@
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RubyPassageText } from '../components/RubyPassageText';
 import { TranslateStudio } from '../features/studio/TranslateStudio';
 import { AudienceWindow } from '../features/lecture/AudienceWindow';
@@ -49,6 +49,56 @@ beforeEach(() => {
     cmd === 'get_passage_studio' ? studio : cmd === 'list_chapters' || cmd === 'list_notes' ? [] : null,
   );
 });
+afterEach(() => localStorage.removeItem('haoshang.studio.referenceTab'));
+
+it.each([
+  ['古注参考', 'ancient_note'],
+  ['名家对照', 'scholar_translation'],
+  ['章旨与详解', 'commentary'],
+])('进入下一节保留%s，缺少古注或名家时临时回退', async (label, kind) => {
+  invoke.mockImplementation(async (cmd, args) => {
+    if (cmd !== 'get_passage_studio') return [];
+    const id = args.passageId;
+    return {
+      ...studio,
+      passage: { ...studio.passage, id, builtin_plain: '白话' + id },
+      builtin_references: id === 'missing' ? [] : [
+        { id: 'one', kind, source_title: '参考书', content: '资料' + id, annotations: [], ai_allowed: false },
+      ],
+    };
+  });
+  const { rerender } = render(<TranslateStudio passageId="first" />);
+  fireEvent.click(await screen.findByText(label));
+  rerender(<TranslateStudio passageId="second" />);
+  expect(await screen.findByText('资料second')).toBeVisible();
+  if (kind !== 'commentary') {
+    rerender(<TranslateStudio passageId="missing" />);
+    expect(await screen.findByText('白话missing')).toBeVisible();
+    rerender(<TranslateStudio passageId="third" />);
+    expect(await screen.findByText('资料third')).toBeVisible();
+  }
+  fireEvent.click(screen.getByText('通俗白话'));
+  rerender(<TranslateStudio passageId="last" />);
+  expect(await screen.findByText('白话last')).toBeVisible();
+});
+
+it('按每分钟约 180 字实时估算口述，空白、标点不计，生僻字只计一次', async () => {
+  render(<TranslateStudio passageId="p" focus />);
+  const writer = await screen.findByLabelText('我的白话');
+  const write = (value: string) => fireEvent.change(writer, { target: { value } });
+  expect(screen.queryByText(/口述约/)).toBeNull();
+  write('𠮷，鲲。');
+  expect(screen.getByText('2 字 · 口述约 10 秒')).toBeVisible();
+  write('鱼'.repeat(86));
+  expect(screen.getByText('86 字 · 口述约 30 秒')).toBeVisible();
+  write('鱼'.repeat(180));
+  expect(screen.getByText('180 字 · 口述约 1 分')).toBeVisible();
+  write('鱼'.repeat(240));
+  expect(screen.getByText('240 字 · 口述约 1 分 20 秒')).toBeVisible();
+  write('  \n');
+  expect(screen.queryByText(/口述约/)).toBeNull();
+});
+
 it('生僻字有注音，可点读释义，也可隐藏注音', () => {
   const { container, rerender } = render(<RubyPassageText passage={studio.passage} showRuby />);
   expect(container.querySelector('ruby rt')).toHaveTextContent('kūn');

@@ -21,6 +21,7 @@ import {
 import { B, Modal, useBeforeLeave, useNav, passageSource, fail, basket } from '../../lib/ui';
 import { callCommand } from '../../lib/tauriApi';
 import { bookRoute, useBookPosition } from './bookPosition';
+import { ReadingPopover } from '../../components/ReadingPopover';
 import { RubyPassageText, anchorFor } from '../../components/RubyPassageText';
 import { useChapter } from './useChapter';
 import { formatPassageTitle, useReadingAnchor } from './useReadingAnchor';
@@ -31,25 +32,6 @@ export { formatPassageTitle } from './useReadingAnchor';
 
 type Selection = { anchor: Anchor; rect: DOMRect };
 const labels = { favorite: '喜欢', unclear: '没想明白', to_share: '想讲给大家' };
-function SelectionBar({ rect, children }: { rect: DOMRect; children: React.ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current!;
-    el.style.left = Math.max(8, Math.min(innerWidth - el.offsetWidth - 8, rect.left)) + 'px';
-    el.style.top =
-      Math.max(
-        8,
-        rect.top > el.offsetHeight + 10
-          ? rect.top - el.offsetHeight - 8
-          : Math.min(innerHeight - el.offsetHeight - 8, rect.bottom + 8),
-      ) + 'px';
-  }, [rect]);
-  return (
-    <div ref={ref} className="selection row" onMouseDown={(e) => e.preventDefault()}>
-      {children}
-    </div>
-  );
-}
 function title(p: Passage) {
   return formatPassageTitle(p.section_title, p.original);
 }
@@ -76,15 +58,18 @@ const Section = memo(function Section({
   useEffect(() => {
     if (!sel) return;
     const hide = () => select(undefined);
+    const scroll = (e: Event) => {
+      if (!(e.target instanceof Element && e.target.closest('.selection'))) hide();
+    };
     const outside = (e: PointerEvent) => {
       if (!(e.target as Element).closest('.selection')) hide();
     };
     document.addEventListener('pointerdown', outside);
-    document.addEventListener('scroll', hide, true);
+    document.addEventListener('scroll', scroll, true);
     document.addEventListener('keydown', hide);
     return () => {
       document.removeEventListener('pointerdown', outside);
-      document.removeEventListener('scroll', hide, true);
+      document.removeEventListener('scroll', scroll, true);
       document.removeEventListener('keydown', hide);
     };
   }, [sel]);
@@ -212,7 +197,7 @@ const Section = memo(function Section({
       )}
       <RubyPassageText passage={p} onSelection={(anchor, rect) => select({ anchor, rect })} />
       {sel && (
-        <SelectionBar rect={sel.rect}>
+        <ReadingPopover rect={sel.rect}>
           {(['favorite', 'unclear', 'to_share'] as const).map((m, i) => (
             <B
               key={m}
@@ -237,7 +222,7 @@ const Section = memo(function Section({
           >
             放入备课篮
           </B>
-        </SelectionBar>
+        </ReadingPopover>
       )}
       {p.interpretation?.content && (
         <details className="wash">
@@ -246,7 +231,7 @@ const Section = memo(function Section({
         </details>
       )}
       <div className="row actions">
-        <B icon={BookOpen} kind="soft" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+        <B icon={BookOpen} aria-expanded={expanded} onClick={() => expand(!expanded)}>
           {expanded ? '收起白话与注解' : '看白话与注解'}
         </B>
         <B icon={PenLine} onClick={() => write()}>
@@ -637,7 +622,7 @@ function Companion({
           手动切换
         </B>
       </div>
-      <div className="reader-turn">
+      <div className="reader-turn" role="group" aria-label="伴读定位">
         <B disabled={!previous} onClick={previous}>
           <ChevronLeft size={16} />
           上一节

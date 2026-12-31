@@ -1,5 +1,5 @@
 import { registerPendingSave } from '../../lib/saveCoordinator';
-import { useState, useRef, useEffect } from 'react';
+import { Fragment, useState, useRef, useEffect } from 'react';
 import { ArrowLeft, Plus, BookOpen, History, Save, RotateCcw } from 'lucide-react';
 import {
   B,
@@ -53,6 +53,17 @@ const origins: Record<string, string> = {
   ai_polish: '采用 AI 建议',
   restore: '恢复旧版',
 };
+function speakingEstimate(text: string) {
+  const count = text.match(/[\p{L}\p{N}]/gu)?.length ?? 0;
+  if (!count) return '';
+  // 每分钟 180 字，每 30 字约十秒。
+  const seconds = Math.max(1, Math.round(count / 30)) * 10;
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  const duration = [minutes && minutes + ' 分', rest && rest + ' 秒'].filter(Boolean).join(' ');
+  return count + ' 字 · 口述约 ' + duration;
+}
+
 function Desk({
   data,
   chapter,
@@ -189,11 +200,14 @@ function Desk({
             {location}
           </span>
         </div>
-        <div className="steps row">
+        <div className="steps row" role="group" aria-label="研读步骤">
           {['① 读原文', '② 看懂意思', '③ 用自己的话说'].map((v, k) => (
-            <B key={k} aria-pressed={(mode === 3 ? 1 : mode) === k} onClick={() => switchMode(k)}>
-              {v}
-            </B>
+            <Fragment key={k}>
+              {k > 0 && <span aria-hidden="true" />}
+              <B aria-pressed={(mode === 3 ? 1 : mode) === k} onClick={() => switchMode(k)}>
+                {v}
+              </B>
+            </Fragment>
           ))}
         </div>
         <div className="row layout-options">
@@ -238,8 +252,8 @@ function Desk({
           {quote && <div className="wash">刚才选读　{quote}</div>}
           {mode === 2 ? (
             <>
-              <h3>我记下的要点</h3>
-              <p className="prose">{memo}</p>
+              {(memo || entries.some((r) => r.key_points)) && <h3>我记下的要点</h3>}
+              {memo && <p className="prose">{memo}</p>}
               {entries
                 .filter((r) => r.key_points)
                 .map((r) => (
@@ -288,10 +302,10 @@ function Desk({
           />
         )}
         {mode >= 2 && (
-          <section className="paper-surface pad stack">
+          <section className="paper-surface pad stack draft-sheet">
             <h2>我的白话与体会</h2>
 
-            <label>
+            <label className="draft-prompt">
               如果现在有位朋友坐在你面前，你会怎么告诉她这段话的意思？
               <textarea
                 className="textarea writing"
@@ -303,8 +317,10 @@ function Desk({
                 onChange={(e) => change(e.target.value, final)}
               />
             </label>
-            <div className="row">
+            <div className="draft-meta" title="按每分钟 180 字估算，不计标点与空格">{speakingEstimate(value)}</div>
+            <div className="row draft-version">
               <input
+                aria-label="简短备注"
                 className="input flex"
                 value={remark}
                 onChange={(e) => note(e.target.value)}
@@ -319,7 +335,7 @@ function Desk({
                 保存为一版
               </B>
             </div>
-            <label>
+            <label className="draft-final">
               <input
                 type="checkbox"
                 checked={final}
@@ -329,7 +345,7 @@ function Desk({
               标记已定稿
             </label>
 
-            <details>
+            <details className="draft-history">
               <summary>
                 <History size={18} /> 以前的我怎么理解
               </summary>
@@ -353,9 +369,10 @@ function Desk({
                 </article>
               ))}
             </details>
-            <hr />
-            <h2>我的体会与生活案例</h2>
-            <p>和今天的生活联系起来</p>
+            <header className="reflection">
+              <h2>我的体会与生活案例</h2>
+              <p>和今天的生活联系起来</p>
+            </header>
             <NoteForm
               inline
               passage={p.id}

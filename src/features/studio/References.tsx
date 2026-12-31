@@ -6,6 +6,8 @@ import { callCommand } from '../../lib/tauriApi';
 import { Annotations, renderEmphasis } from '../../components/Annotations';
 import { ancientSource, plainSource } from '../../lib/sources';
 import type { Reference, Source, Studio } from '../../types/contracts';
+const preferenceKey = 'haoshang.studio.referenceTab';
+
 export function References({
   data,
   memo,
@@ -42,17 +44,35 @@ export function References({
     commentary: '章旨与详解',
     excerpts: '我的书摘',
   };
-  const [tab, show] = useState<keyof typeof labels>(
-    !data.builtin_references.length && !data.passage.builtin_plain && entries.length
+  type Tab = keyof typeof labels;
+  const [tab, setTab] = useState<Tab>(() => {
+    try {
+      const preferred = localStorage.getItem(preferenceKey);
+      if (preferred === 'ancient_note') return hasAncient ? preferred : 'plain';
+      if (preferred === 'scholar_translation') return hasScholar ? preferred : 'plain';
+      if (preferred === 'commentary' || preferred === 'plain') return preferred;
+    } catch {
+      // Storage may be disabled. Keep the usual first-open behavior.
+    }
+    return !data.builtin_references.length && !data.passage.builtin_plain && entries.length
       ? 'excerpts'
-      : 'plain',
-  );
+      : 'plain';
+  });
+  function show(next: Tab) {
+    setTab(next);
+    if (next === 'excerpts') return;
+    try {
+      localStorage.setItem(preferenceKey, next);
+    } catch {
+      // The current tab still works without persistent storage.
+    }
+  }
   const list = data.builtin_references.filter((r) => r.kind === tab);
   return (
     <section className="paper-surface pad stack">
       <h2>看懂意思</h2>
       <div className="tabs" role="group" aria-label="参考资料">
-        {(Object.keys(labels) as (keyof typeof labels)[]).map((kind) => {
+        {(Object.keys(labels) as Tab[]).map((kind) => {
           if (kind === 'ancient_note' && !hasAncient) return null;
           if (kind === 'scholar_translation' && hasAncient && !hasScholar) return null;
           return (
