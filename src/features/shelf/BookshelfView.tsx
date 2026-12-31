@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { ArrowRight, Bookmark, BookOpen } from 'lucide-react';
 import { ART, bookArt } from '../../assets/art/manifest';
 import { callCommand } from '../../lib/tauriApi';
 import { B, useLoad, useNav } from '../../lib/ui';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import type { Book, Chapter } from '../../types/contracts';
-import { bookRoute } from '../reader/bookPosition';
+import { bookRoute, visitedChapters } from '../reader/bookPosition';
 import './bookshelf.css';
 
 const introductions: Record<string, string> = {
@@ -34,23 +34,37 @@ function Binding() {
 function SectionNumber({ chapterId, passageId }: { chapterId: string; passageId: string }) {
   const { data } = useLoad(() => callCommand('get_chapter_detail', { chapterId }), [chapterId]);
   const passage = data?.passages.find((p) => p.id === passageId);
-  return passage ? <> · 第{passage.order_index}节</> : null;
+  return passage ? <> · 第{passage.order_index}节 {passage.section_title}</> : null;
 }
 
-function Desk({ book, chapters }: { book: Book; chapters: Chapter[] }) {
+function Desk({ book, books, chapters, visited }: {
+  book: Book; books: Book[]; chapters: Chapter[]; visited: Set<string>;
+}) {
   const { go } = useNav();
   const route = bookRoute(book.id, chapters);
   const chapter = chapters.find((c) => c.id === route.chapter);
+  const explored = chapters.filter((c) => c.book_id === book.id && (
+    visited.has(c.id) || (route.id && c.id === route.chapter) ||
+    c.interpretation_count || c.annotation_count || c.note_count
+  )).length;
   return (
     <aside className="shelf-desk" aria-label="案头书签">
-      <img src={bookArt(book.cover_key || book.id)} alt="" />
+      <div className="desk-scroll">
+        {books.map((b) => (
+          <img key={b.id} src={bookArt(b.cover_key || b.id)} alt="" data-visible={b.id === book.id} />
+        ))}
+      </div>
       <div aria-live="polite" aria-atomic="true">
-        <h2>{book.title} <i className="seal">{book.category}</i></h2>
+        <h2 key={book.id}>{book.title} <i className="seal">{book.category}</i></h2>
         <p className="edition">{book.dynasty} · {book.author}</p>
         <h3>{book.subtitle}</h3>
-        <p className="book-intro">{book.description.trim() || introductions[book.id]}</p>
-        <p className="book-tally">
-          <span>{route.id && chapter ? '读至第 ' + chapter.order_index + ' 篇 / 共' : '共'} {book.chapter_count} 篇</span>
+        <div className="book-intro">
+          {books.map((b) => (
+            <p key={b.id} aria-hidden={b.id !== book.id}>{b.description.trim() || introductions[b.id]}</p>
+          ))}
+        </div>
+        <p key={'tally-' + book.id} className="book-tally">
+          <span title="按本机翻阅记录、书签、批注、白话与手记去重">涉猎 {explored} / {book.chapter_count} 篇</span>
           <span>已写 {book.interpretation_count} 段白话</span>
           <span>手记 {book.note_count} 则</span>
         </p>
@@ -71,14 +85,38 @@ function Desk({ book, chapters }: { book: Book; chapters: Chapter[] }) {
 
 export function BookshelfView() {
   const { go, revision } = useNav();
-  const current = useSettingsStore((s) => s.settings.last_book_id);
+  const current = useSettingsStore((s) => s.settings.last_passage_id ? s.settings.last_book_id : undefined);
   const [picked, select] = useState(current);
   const { data, pending } = useLoad(async () => {
     const [books, chapters] = await Promise.all([callCommand('list_books'), callCommand('list_chapters')]);
-    return { books, chapters };
+    return { books, chapters, visited: visitedChapters() };
   }, [revision]);
   if (!data) return pending;
-  const { books, chapters } = data;
+  const { books, chapters, visited } = data;
+  const tiers = [...new Set(books.map((b) => b.category))].map((category) =>
+    books.filter((b) => b.category === category),
+  );
+  function navigate(event: KeyboardEvent<HTMLButtonElement>, row: number, column: number) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const { key, currentTarget } = event;
+    const book = tiers[row][column];
+    if (key === 'Enter' || key === ' ') {
+      event.preventDefault();
+      if (!event.repeat && book.chapter_count) go(bookRoute(book.id, chapters));
+      return;
+    }
+    const horizontal = key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0;
+    const vertical = key === 'ArrowDown' ? 1 : key === 'ArrowUp' ? -1 : 0;
+    if (!horizontal && !vertical) return;
+    event.preventDefault();
+    const order = tiers.flat();
+    const tier = tiers[(row + vertical + tiers.length) % tiers.length];
+    const next = horizontal
+      ? order[(order.indexOf(book) + horizontal + order.length) % order.length]
+      : tier[Math.min(column, tier.length - 1)];
+    select(next.id);
+    currentTarget.closest('.shelf-rack')?.querySelectorAll('button')[order.indexOf(next)].focus();
+  }
   const selected = books.find((b) => b.id === picked) ?? books[0];
   if (!selected) return <p>书架尚无藏书</p>;
   return (
@@ -88,38 +126,43 @@ export function BookshelfView() {
         <p>现藏{count(books.length)}部典籍 · 共{count(chapters.length)}篇　随手抽卷，静心研读</p>
       </header>
       <div className="shelf-rack">
-        {[...new Set(books.map((b) => b.category))].map((category) => (
-          <section key={category} aria-label={category} className="shelf-tier">
-            <h2>{category}</h2>
-            {category === '道家' && <img className="shelf-landscape" src={ART.waitingBoat} alt="" />}
-            {books.filter((b) => b.category === category).map((book) => (
-              <button
-                key={book.id}
-                className="bound-book"
-                data-work={book.id}
-                aria-label={book.title}
-                aria-pressed={selected.id === book.id}
-                aria-current={current === book.id || undefined}
-                title={'双击翻开《' + book.title + '》'}
-                onClick={() => select(book.id)}
-                onDoubleClick={() => book.chapter_count && go(bookRoute(book.id, chapters))}
-              >
-                <span className="silk-cover">
-                  <img src={bookArt(book.cover_key || book.id)} alt="" />
-                  <Binding />
-                  <strong>{book.title}</strong>
-                  <i aria-hidden="true">{book.dynasty}</i>
-                  {current === book.id && <span className="silk-ribbon">在读</span>}
-                </span>
-              </button>
-            ))}
-            {category === '四书' && <div className="future-book"><span>孟子 · 五经</span><span>待入架</span></div>}
-            <div className="wood-board" />
-          </section>
-        ))}
-        <p className="shelf-help">单击看简介，双击翻开书册</p>
+        {tiers.map((tier, row) => {
+          const { category } = tier[0];
+          return (
+            <section key={category} aria-label={category} className="shelf-tier">
+              <h2>{category}</h2>
+              {category === '道家' && <img className="shelf-landscape" src={ART.waitingBoat} alt="" />}
+              {tier.map((book, column) => (
+                <button
+                  key={book.id}
+                  className="bound-book"
+                  tabIndex={selected.id === book.id ? 0 : -1}
+                  onKeyDown={(event) => navigate(event, row, column)}
+                  data-work={book.id}
+                  aria-label={book.title}
+                  aria-pressed={selected.id === book.id}
+                  aria-current={current === book.id || undefined}
+                  title={'双击翻开《' + book.title + '》'}
+                  onClick={() => select(book.id)}
+                  onDoubleClick={() => book.chapter_count && go(bookRoute(book.id, chapters))}
+                >
+                  <span className="silk-cover">
+                    <img src={bookArt(book.cover_key || book.id)} alt="" />
+                    <Binding />
+                    <strong>{book.title}</strong>
+                    <i aria-hidden="true">{book.dynasty}</i>
+                    {current === book.id && <span className="silk-ribbon">在读</span>}
+                  </span>
+                </button>
+              ))}
+              {category === '四书' && <div className="future-book"><span>孟子 · 五经</span><span>待入架</span></div>}
+              <div className="wood-board" />
+            </section>
+          );
+        })}
+        <p className="shelf-help">单击看简介，双击翻开　·　方向键选书，回车或空格翻开</p>
       </div>
-      <Desk book={selected} chapters={chapters} />
+      <Desk book={selected} books={books} visited={visited} chapters={chapters} />
     </div>
   );
 }

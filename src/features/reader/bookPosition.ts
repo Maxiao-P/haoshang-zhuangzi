@@ -5,6 +5,27 @@ import { fail, type Route } from '../../lib/ui';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import type { Chapter } from '../../types/contracts';
 
+// Store chapter identifiers only. A bookmark alone cannot reconstruct earlier visits.
+const visitsKey = 'haoshang.visitedChapters';
+export function visitedChapters(): Set<string> {
+  try {
+    const ids = JSON.parse(localStorage.getItem(visitsKey) ?? '[]');
+    return new Set(Array.isArray(ids) ? ids : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function rememberChapter(id: string) {
+  const visited = visitedChapters();
+  if (visited.has(id)) return;
+  try {
+    localStorage.setItem(visitsKey, JSON.stringify([...visited, id]));
+  } catch {
+    // Local storage is optional. Never interrupt saving the actual bookmark.
+  }
+}
+
 export function bookRoute(bookId: string, chapters: Chapter[]): Route {
   const saved = useSettingsStore.getState().settings.book_positions?.[bookId];
   const list = chapters.filter((c) => c.book_id === bookId);
@@ -31,6 +52,7 @@ export function useBookPosition(chapter?: Chapter, passageId?: string) {
   useEffect(() => registerPendingSave(flush), []);
   useEffect(() => {
     if (!bookId || !chapterId || !passageId) return;
+    rememberChapter(chapterId);
     const position = { chapter_id: chapterId, passage_id: passageId };
     useSettingsStore.setState(({ settings }) => ({
       settings: {

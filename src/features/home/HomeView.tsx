@@ -54,13 +54,25 @@ export function HomeView() {
       listLessonsWithPreview(),
       callCommand('list_chapters'),
     ]);
-    return { ...home, chapters, current_lesson: activeLessons(lessons)[0] };
+    // Resolve the local font subsets that set the seal and seasonal rule positions.
+    const season = greeting();
+    const { last_chapter: c, last_passage: p } = home;
+    if (document.fonts) {
+      await Promise.allSettled([
+        document.fonts.load('600 1em "Noto Serif SC"', [c.title, c.book_title, c.division].join(' ')),
+        document.fonts.load('400 1em "Noto Serif SC"', season + p.original.slice(0, 48)),
+        document.fonts.load('400 1em "Noto Sans SC"', [c.book_title, c.title, p.section_title, '上次研读 · 第1节'].join(' ')),
+      ]);
+    }
+    return { ...home, season, chapters, current_lesson: activeLessons(lessons)[0] };
   }, [revision]);
   useLessonChanges(reload);
   if (!data) return pending;
   const { last_chapter: c, last_passage: p, current_lesson: l } = data;
   const fresh = !last && (!l || l.id === 'demo') && !data.last_lesson_carryover;
-  const excerpt = p.original.slice(0, 56);
+  const source = [c.book_title || data.last_book?.title, c.title]
+    .filter((title, i, all) => title && all.indexOf(title) === i).join(' · ');
+  const excerpt = Array.from(p.original).slice(0, 48).join('');
   const text = excerpt.slice(
     0,
     excerpt.lastIndexOf('。') >= 18 ? excerpt.lastIndexOf('。') + 1 : excerpt.length,
@@ -76,14 +88,15 @@ export function HomeView() {
           alt=""
         />
         <div className="stack">
-          <div className="eyebrow">{greeting()}</div>
+          <div className="season">{data.season}</div>
           <h1>
             {c.title}{' '}
-            {data.last_book?.title && data.last_book.title !== c.title && (
-              <i className="seal book-seal">{data.last_book.title}</i>
-            )}
+            <i className="seal book-seal">{data.last_book?.title || c.book_title}</i>
             <i className="seal">{c.division}</i>
           </h1>
+          <div className="reading-source">
+            {last ? '上次研读' : '开卷'} · {source} · 第{p.order_index}节 {p.section_title}
+          </div>
           <p>
             {text}
             {!text.endsWith('。') && text.length < p.original.length ? '…' : ''}
@@ -94,13 +107,11 @@ export function HomeView() {
               kind="primary"
               onClick={() => go({ page: 'reader', chapter: c.id, id: p.id })}
             >
-              {fresh ? '开始研读' : '继续研读'} <ArrowRight size={18} />
+              {last ? '继续研读' : '开始研读'} <ArrowRight size={18} />
             </B>
-            {!fresh && (
-              <B kind="secondary" onClick={() => go({ page: 'studio', id: p.id })}>
-                读懂这一段
-              </B>
-            )}
+            <B kind="secondary" onClick={() => go({ page: 'studio', id: p.id })}>
+              读懂这一段
+            </B>
           </div>
           {fresh && (
             <div className="row actions">
@@ -116,22 +127,21 @@ export function HomeView() {
       </header>
       {data.books?.length > 1 && (
         <section className="home-library" aria-label="书房藏书">
-          <div className="row between">
-            <h2>书房藏书</h2>
-            <B onClick={() => go({ page: 'shelf' })}>走进藏书架 →</B>
-          </div>
+          <h2>书房藏书</h2>
           {data.books.map((book) => (
             <button
               key={book.id}
-              className="paper-surface"
+              className="book-slip"
+              data-work={book.id}
+              aria-current={last && book.id === c.book_id ? true : undefined}
               disabled={!book.chapter_count}
               onClick={() => go(bookRoute(book.id, data.chapters))}
             >
-              <img src={bookArt(book.cover_key || book.id)} alt="" />
               <strong>{book.title}</strong>
-              <small>{book.chapter_count}篇</small>
+              <small>{last && book.id === c.book_id ? '在读' : book.chapter_count + ' 篇'}</small>
             </button>
           ))}
+          <B onClick={() => go({ page: 'shelf' })}>走进藏书架 →</B>
         </section>
       )}
       <div className="home-bottom">
@@ -153,13 +163,15 @@ export function HomeView() {
             <h2>近日手记</h2>
             <B onClick={() => go({ page: 'notes' })}>全部手记 →</B>
           </div>
-          <div className="paper-surface recent">
+          <div className="recent">
             {data.recent_notes.slice(0, 2).map((n) => (
               <button key={n.id} className="line" onClick={() => go({ page: 'notes', id: n.id })}>
                 <small>
+                  <time dateTime={n.updated_at}>
+                    {new Date(n.updated_at).toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' })}
+                  </time>
                   {noteTypes[n.note_type]}
-                  {n.chapter_title && ` · ${formatNoteSource(n, true)}`}　·　
-                  {new Date(n.updated_at).toLocaleDateString()}
+                  {n.chapter_title && ` · ${formatNoteSource(n, true)}`}
                 </small>
                 <p>{n.title || n.content}</p>
               </button>
@@ -170,7 +182,7 @@ export function HomeView() {
               </B>
             )}
             <B icon={ShoppingBasket} onClick={() => go({ page: 'notes', id: 'basket' })}>
-              本周备课篮　{data.basket_count} 条 →
+              本周备课篮 · {data.basket_count} 条 →
             </B>
           </div>
         </section>

@@ -39,8 +39,8 @@ export function Current({
   const [archive, show] = useState(false);
   const edit = () => go({ page: 'slides', id: lesson.id });
   return (
-    <article className="current paper-surface">
-      <button className="preview" onClick={edit}>
+    <article className={home ? 'current manuscript' : 'current paper-surface'}>
+      <button className="preview" aria-label={'编辑课件《' + lesson.title + '》'} onClick={edit}>
         <Cover lesson={lesson} />
       </button>
       <div className="description stack">
@@ -62,7 +62,7 @@ export function Current({
           >
             {home ? '开始讲课' : '播放并共享'}
           </B>
-          <B kind="soft" onClick={() => show(true)}>
+          <B kind={home ? 'ghost' : 'soft'} onClick={() => show(true)}>
             ✓ 已上完课 · 归档
           </B>
         </div>

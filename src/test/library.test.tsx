@@ -64,6 +64,8 @@ it('书架切换时保留卷轴、重置篇类，立即返回也能续读各书�
   expect(screen.getByText('全部')).toHaveAttribute('aria-pressed', 'true');
   fireEvent.click(screen.getByText('今日书房'));
   await screen.findByText('继续研读');
+  expect(screen.getByText(/上次研读 · 道德经 · 第一章 · 第2节 无名与有名/)).toBeVisible();
+  expect(within(screen.getByLabelText('书房藏书')).getByText('道德经').closest('button')).toHaveAttribute('aria-current', 'true');
   expect(document.querySelector('.home header img')).toHaveAttribute('src', ART.bookDaodejing);
   fireEvent.click(within(screen.getByLabelText('书房藏书')).getByText('道德经'));
   await screen.findByText('第 2 节 · 无名与有名');
@@ -146,4 +148,29 @@ it('首页进入总览，双击书册直接研读', async () => {
   fireEvent.click(await screen.findByText('走进藏书架 →'));
   fireEvent.doubleClick(await screen.findByRole('button', { name: '论语' }));
   await screen.findByLabelText('论语目录');
+});
+
+it.each(['Enter', ' '])('从首页横廊入架，方向键跨层抽书并按 %s 翻开', async (key) => {
+  render(<App />);
+  const gallery = within(await screen.findByRole('region', { name: '书房藏书' }));
+  for (const title of ['庄子', '道德经', '大学', '中庸', '论语']) {
+    expect(gallery.getByText(title).closest('button')).toBeEnabled();
+  }
+  fireEvent.click(gallery.getByRole('button', { name: '走进藏书架 →' }));
+  const dao = within(await screen.findByRole('region', { name: '道家' }));
+  const first = dao.getByRole('button', { name: '庄子' });
+  fireEvent.click(first);
+  first.focus();
+  for (const [arrow, name] of [
+    ['ArrowRight', '道德经'], ['ArrowDown', '中庸'], ['ArrowRight', '论语'],
+    ['ArrowUp', '道德经'], ['ArrowLeft', '庄子'], ['ArrowDown', '大学'],
+  ]) {
+    fireEvent.keyDown(document.activeElement!, { key: arrow });
+    const book = screen.getByRole('button', { name });
+    expect(book).toHaveFocus();
+    expect(book).toHaveAttribute('aria-pressed', 'true');
+    expect(book.tabIndex).toBe(0);
+  }
+  fireEvent.keyDown(document.activeElement!, { key });
+  await screen.findByLabelText('大学目录');
 });
