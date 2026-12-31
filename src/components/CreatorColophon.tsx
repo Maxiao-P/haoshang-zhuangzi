@@ -1,7 +1,7 @@
 import { ART } from '../assets/art/manifest';
 
 export const CREATOR_NAME = '马小屁';
-export const CREATOR_NOTE = '愿这间书房，陪妈妈从容读庄子、欢喜做分享。';
+export const CREATOR_NOTE = '愿这间书房，陪妈妈从容读经典、欢喜做分享。';
 
 export function HomeColophon({ onOpenAbout }: { onOpenAbout?: () => void }) {
   return (

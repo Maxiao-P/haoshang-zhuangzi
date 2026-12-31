@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { ReadingSettingsDrawer } from '../components/ReadingSettingsDrawer';
 import { SettingsModal } from '../features/settings/SettingsModal';
+import { previewCommand } from '../lib/browserPreview';
 import { HandoutPreviewModal } from '../features/lecture/HandoutPreviewModal';
 import { useSettingsStore } from '../stores/useSettingsStore';
 import type { LessonDetail } from '../types/contracts';
@@ -31,6 +32,18 @@ it('纸样、字形、字号、行距同步到正文，拨片更新试读文字'
   await waitFor(() => expect(screen.queryByText('kūn')).toBeNull());
   fireEvent.click(screen.getByRole('switch', { name: '显示繁体字' }));
   expect(await screen.findByText('鯤')).toBeVisible();
+});
+
+it('关于与更新展示经典寄语、预览版本和常用快捷键', async () => {
+  expect(previewCommand('get_app_version')).toBe('0.4.0');
+  invoke.mockResolvedValue('0.4.0');
+  render(<SettingsModal close={vi.fn()} />);
+  expect(await screen.findByText(/陪妈妈从容读经典、欢喜做分享/)).toBeVisible();
+  const card = screen.getByRole('region', { name: '常用快捷键' });
+  for (const pair of ['Ctrl+K搜索书房', 'Alt+↑/↓切换小节', 'Ctrl+S立即保存', '←/→书架挑书', '?演播快捷键'])
+    expect(card).toHaveTextContent(pair);
+  fireEvent.click(screen.getByText('常规与备份'));
+  expect(card).not.toBeInTheDocument();
 });
 
 it('设置首屏保留更新与藏书票，切换分区保留未提交的模型名', async () => {

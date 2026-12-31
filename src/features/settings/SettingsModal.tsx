@@ -7,6 +7,15 @@ import { useSettingsStore } from '../../stores/useSettingsStore';
 import { useUpdateStore } from '../../stores/useUpdateStore';
 import { callCommand } from '../../lib/tauriApi';
 
+const shortcuts = [
+  ['Ctrl+K', '搜索书房'],
+  ['Alt+↑/↓', '切换小节'],
+  ['Ctrl+S', '立即保存'],
+  ['←/→', '书架挑书'],
+  ['?', '演播快捷键'],
+  ['Esc', '关闭设置'],
+];
+
 function formatBytes(n: number): string {
   if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
   if (n >= 1024) return `${Math.round(n / 1024)} KB`;
@@ -115,6 +124,17 @@ export function SettingsModal({ close }: { close: () => void }) {
               {updateError}
             </p>
           )}
+          <section className="wash settings-shortcuts" aria-label="常用快捷键">
+            <h3>常用快捷键</h3>
+            <dl>
+              {shortcuts.map(([keys, action]) => (
+                <div key={keys}>
+                  <dt><kbd>{keys}</kbd></dt>
+                  <dd>{action}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
         </section>
       )}
       {section === '常规与备份' && (

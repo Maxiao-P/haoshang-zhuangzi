@@ -27,6 +27,7 @@ export function overlayMotion(root: HTMLElement, key: string, panel?: HTMLElemen
   }
   if (reduced || !root.animate) return;
   return () => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     const start = pose(root);
     if (Number(start.opacity) === 0) return;
     const copy = root.cloneNode(true) as HTMLElement;

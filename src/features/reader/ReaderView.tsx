@@ -1,7 +1,8 @@
 import { plainSource } from '../../lib/sources';
-import { memo, useEffect, useState, useLayoutEffect, useRef } from 'react';
+import { memo, useEffect, useMemo, useState, useLayoutEffect, useRef } from 'react';
 import {
   BookOpen,
+  Copy,
   Ellipsis,
   ChevronDown,
   ChevronLeft,
@@ -18,7 +19,10 @@ import {
   Save,
   NotebookPen,
 } from 'lucide-react';
-import { B, Modal, useBeforeLeave, useNav, passageSource, fail, basket } from '../../lib/ui';
+import { B, Modal, useBeforeLeave, useNav, passageSource, fail, basket, toast } from '../../lib/ui';
+import { copyText } from '../../lib/copyText';
+import { chineseNumber } from '../../lib/chineseNumber';
+import { PaperSelect } from '../../components/PaperSelect';
 import { callCommand } from '../../lib/tauriApi';
 import { bookRoute, useBookPosition } from './bookPosition';
 import { ReadingPopover } from '../../components/ReadingPopover';
@@ -32,8 +36,24 @@ export { formatPassageTitle } from './useReadingAnchor';
 
 type Selection = { anchor: Anchor; rect: DOMRect };
 const labels = { favorite: '喜欢', unclear: '没想明白', to_share: '想讲给大家' };
-function title(p: Passage) {
+function title(p: Pick<Passage, 'section_title' | 'original'>) {
   return formatPassageTitle(p.section_title, p.original);
+}
+
+async function copyChapter(
+  book: string,
+  chapter: string,
+  passages: Pick<Passage, 'section_title' | 'original' | 'interpretation'>[],
+) {
+  const sections: string[] = [];
+  for (const p of passages) {
+    const content = p.interpretation?.content.trim();
+    if (!content) continue;
+    sections.push(`${chineseNumber(sections.length + 1)}、${title(p)}\n${p.original}\n白话：${content}`);
+  }
+  if (!sections.length) return;
+  const copied = await copyText([`《${book} · ${chapter}》我的白话`, ...sections].join('\n\n'));
+  toast(copied ? `已复制本篇 ${sections.length} 段我的白话` : '复制未成功，请检查剪贴板权限后重试');
 }
 
 const Section = memo(function Section({
@@ -357,6 +377,15 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
       className={footer ? 'chapter-end' : 'chapter-turn'}
       aria-label={footer ? '篇末翻篇' : '篇首翻篇'}
     >
+      {!footer && passages.some((p) => p.interpretation?.content.trim()) && (
+        <B
+          icon={Copy}
+          className="copy-chapter"
+          onClick={() => copyChapter(data.chapter.book_title, data.chapter.title, passages)}
+        >
+          复制本篇白话
+        </B>
+      )}
       {prevChapter && (
         <B key="prev" onClick={() => turn(prevChapter.id)} title={prevChapter.title}>
           <ChevronLeft size={16} />
@@ -376,6 +405,8 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
       bookTitle={data.chapter.book_title}
       chapterTitle={data.chapter.title}
       p={current}
+      passages={passages}
+      jump={jump}
       follow={follow}
       setFollow={setFollow}
       previous={previous && (() => jump(previous.id))}
@@ -562,6 +593,8 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
 }
 
 type CompanionProps = {
+  passages: Passage[];
+  jump: (id: string) => void;
   bookTitle: string;
   chapterTitle: string;
   p: Passage;
@@ -573,6 +606,8 @@ type CompanionProps = {
 };
 
 function Companion({
+  passages,
+  jump,
   bookTitle,
   chapterTitle,
   p,
@@ -586,6 +621,18 @@ function Companion({
   const cache = useRef(new Map<string, { count: number; notes: Note[] }>());
   const [result, setResult] = useState<{ id: string; notes?: Note[]; error?: boolean }>();
   const body = useRef<HTMLDivElement>(null);
+  const options = useMemo(() => passages.map((item, i) => ({
+    value: item.id,
+    label: (
+      <span className="section-entry">
+        <span>{i + 1}</span>
+        <span>{title(item)}</span>
+        {item.interpretation?.content.trim() && (
+          <i role="img" aria-label="已写白话" title="已写白话" />
+        )}
+      </span>
+    ),
+  })), [passages]);
   const notes = result?.id === p.id ? result.notes : cache.current.get(p.id)?.notes;
   useLayoutEffect(() => {
     if (body.current) body.current.scrollTop = 0;
@@ -616,13 +663,23 @@ function Companion({
   }, [p.id, p.note_count, revision]);
   return (
     <div className="companion-inner">
-      <div className="reader-switch" role="group" aria-label="伴读方式">
-        <B aria-pressed={follow} onClick={() => setFollow(true)}>
-          跟随滚动
-        </B>
-        <B aria-pressed={!follow} onClick={() => setFollow(false)}>
-          手动切换
-        </B>
+      <div className="companion-tools">
+        <PaperSelect
+          key={p.chapter_id}
+          aria-label="本篇小节目录"
+          triggerLabel={`第 ${passages.indexOf(p) + 1} / ${passages.length} 节`}
+          options={options}
+          value={p.id}
+          onChoose={jump}
+        />
+        <div className="reader-switch" role="group" aria-label="伴读方式">
+          <B aria-pressed={follow} onClick={() => setFollow(true)}>
+            跟随滚动
+          </B>
+          <B aria-pressed={!follow} onClick={() => setFollow(false)}>
+            手动切换
+          </B>
+        </div>
       </div>
       <div className="reader-turn" role="group" aria-label="伴读定位">
         <B disabled={!previous} onClick={previous}>

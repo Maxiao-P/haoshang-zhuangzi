@@ -6,6 +6,7 @@ import { B, useLoad, useNav } from '../../lib/ui';
 import { useSettingsStore } from '../../stores/useSettingsStore';
 import type { Book, Chapter } from '../../types/contracts';
 import { bookRoute, visitedChapters } from '../reader/bookPosition';
+import { chineseNumber } from '../../lib/chineseNumber';
 import './bookshelf.css';
 
 const introductions: Record<string, string> = {
@@ -15,12 +16,6 @@ const introductions: Record<string, string> = {
   zhongyong: '喜怒哀乐未发之时，心是什么样子？从独处时的慎重读起，体会待人接物间恰到好处的分寸。',
   lunyu: '孔子与弟子谈学问、交朋友，也谈如何侍奉父母。循着这些简短的问答，听见杏坛上各有性情的声音。',
 };
-function count(n: number) {
-  const digit = '零一二三四五六七八九';
-  if (n < 10) return digit[n];
-  if (n >= 100) return String(n);
-  return (n < 20 ? '' : digit[Math.floor(n / 10)]) + '十' + (n % 10 ? digit[n % 10] : '');
-}
 
 function Binding() {
   return (
@@ -123,7 +118,7 @@ export function BookshelfView() {
     <div className="bookshelf">
       <header>
         <h1>书房藏书 <i className="seal">濠上</i></h1>
-        <p>现藏{count(books.length)}部典籍 · 共{count(chapters.length)}篇　随手抽卷，静心研读</p>
+        <p>现藏{chineseNumber(books.length)}部典籍 · 共{chineseNumber(chapters.length)}篇　随手抽卷，静心研读</p>
       </header>
       <div className="shelf-rack">
         {tiers.map((tier, row) => {

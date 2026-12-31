@@ -4,6 +4,7 @@ import { ReaderView } from '../features/reader/ReaderView';
 import { App } from '../App';
 import { formatPassageTitle, useReadingAnchor } from '../features/reader/useReadingAnchor';
 import { previewCommand } from '../lib/browserPreview';
+import { useToastStore } from '../stores/useToastStore';
 import type { Chapter, Commands, Note } from '../types/contracts';
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -143,6 +144,92 @@ async function shortReader() {
   }
   return { root, parts, active, scroll };
 }
+
+it('小节目录支持取消、外点、跳转和重新定位当前节', async () => {
+  const { root, active } = await shortReader();
+  const trigger = screen.getByRole('combobox', { name: '本篇小节目录' });
+  expect(trigger).toHaveTextContent('第 1 / 6 节');
+  expect(screen.queryByText('复制本篇白话')).toBeNull();
+  fireEvent.click(trigger);
+  expect(screen.getAllByRole('option')).toHaveLength(6);
+  fireEvent.keyDown(trigger, { key: 'Escape' });
+  expect(screen.queryByRole('listbox')).toBeNull();
+  fireEvent.click(trigger);
+  fireEvent.pointerDown(document.body);
+  expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByRole('option', { name: /齐谐/ }));
+  expect(root.scrollTo).toHaveBeenCalledWith({ top: 110, behavior: 'smooth' });
+  expect(active()).toBe(2);
+  expect(trigger).toHaveTextContent('第 2 / 6 节');
+  expect(await screen.findByText('第 2 节 · 《齐谐》志怪')).toBeVisible();
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByRole('option', { selected: true }));
+  expect(root.scrollTo).toHaveBeenCalledTimes(2);
+});
+
+it('长篇目录用 End 和回车直达第 40 节，焦点留在进度按钮时仍能用 Alt 切段', async () => {
+  invoke.mockImplementation(async (name: keyof Commands, args) => {
+    const result = previewCommand(name, args);
+    if (name !== 'get_chapter_detail' || args.chapterId !== 'ch_01') return result;
+    const detail = result as Commands['get_chapter_detail']['result'];
+    const passages = Array.from({ length: 40 }, (_, i) => ({
+      ...detail.passages[0], id: 'part-' + i, order_index: i + 1,
+    }));
+    return { ...detail, passages };
+  });
+  const { active } = await reader();
+  const trigger = screen.getByLabelText('本篇小节目录');
+  trigger.focus();
+  fireEvent.click(trigger);
+  fireEvent.keyDown(trigger, { key: 'End' });
+  fireEvent.keyDown(trigger, { key: 'Enter' });
+  expect(trigger).toHaveTextContent('第 40 / 40 节');
+  expect(active()).toBe(40);
+  fireEvent.keyDown(trigger, { key: 'ArrowUp', altKey: true });
+  expect(active()).toBe(39);
+  expect(await screen.findByText('第 39 节 · 北冥有鱼')).toBeVisible();
+});
+
+it.each([true, false])('只复制有自写白话的小节，排除内置及学者译文，Clipboard API = %s', async (api) => {
+  invoke.mockImplementation(async (name: keyof Commands, args) => {
+    const result = previewCommand(name, args);
+    if (name !== 'get_chapter_detail') return result;
+    const detail = result as Commands['get_chapter_detail']['result'];
+    return { ...detail, passages: detail.passages.slice(0, 3).map((p, i) => ({
+      ...p, original: '原文' + i, section_title: ['北冥有鱼', '略', '鹏飞'][i],
+      interpretation: { content: [' 我写的甲 ', '  ', '我写的乙'][i] },
+      builtin_plain: '内置译文',
+      builtin_references: [{ kind: 'scholar_translation', content: '受限学者译文' }],
+    })) };
+  });
+  const writeText = vi.fn();
+  vi.stubGlobal('navigator', { clipboard: api ? { writeText } : undefined });
+  const exec = Object.getOwnPropertyDescriptor(document, 'execCommand');
+  Object.defineProperty(document, 'execCommand', { configurable: true, value: (cmd: string) => {
+    expect(cmd).toBe('copy');
+    writeText(document.querySelector('textarea')?.value);
+    return true;
+  } });
+  try {
+    await reader();
+    fireEvent.click(screen.getByLabelText('本篇小节目录'));
+    expect(screen.getAllByLabelText('已写白话')).toHaveLength(2);
+    fireEvent.pointerDown(document.body);
+    fireEvent.click(screen.getByText('复制本篇白话'));
+    await waitFor(() => expect(useToastStore.getState().items.at(-1)?.message)
+      .toBe('已复制本篇 2 段我的白话'));
+    expect(writeText.mock.calls).toEqual([[
+      '《庄子 · 逍遥游》我的白话\n\n一、北冥有鱼\n原文0\n白话：我写的甲\n\n二、鹏飞\n原文2\n白话：我写的乙',
+    ]]);
+    expect(document.querySelector('textarea')).toBeNull();
+    expect(invoke.mock.calls.some(([cmd]) => cmd === 'get_passage_studio')).toBe(false);
+  } finally {
+    if (exec) Object.defineProperty(document, 'execCommand', exec);
+    else Reflect.deleteProperty(document, 'execCommand');
+    useToastStore.setState({ items: [] });
+  }
+});
 
 it('六个短节在有限的滚动空间内双向逐节激活', async () => {
   const { scroll } = await shortReader();

@@ -1,18 +1,22 @@
-import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { overlayMotion } from '../lib/overlayMotion';
 import { Check, ChevronDown } from 'lucide-react';
 
 type Props = {
   'aria-label': string;
-  options: { value: string; label: string }[];
+  options: { value: string; label: ReactNode }[];
+  triggerLabel?: string;
+  onChoose?: (value: string) => void;
   name?: string;
   value?: string;
   defaultValue?: string;
   onChange?: (value: string) => void;
 };
 
-export function PaperSelect({ 'aria-label': label, options, name, value, defaultValue, onChange }: Props) {
+export function PaperSelect({
+  'aria-label': label, options, name, value, defaultValue, onChange, triggerLabel, onChoose,
+}: Props) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -46,9 +50,11 @@ export function PaperSelect({ 'aria-label': label, options, name, value, default
       const below = window.innerHeight - rect.bottom - 14;
       const above = rect.top - 14;
       list.style.minWidth = Math.min(rect.width, window.innerWidth - 16) + 'px';
-      const up = below < Math.min(list.scrollHeight + 2, 360) && above > below;
+      // Nine 44px rows plus the paper border and padding.
+      const limit = 408;
+      const up = below < Math.min(list.scrollHeight + 2, limit) && above > below;
       list.dataset.side = up ? 'top' : 'bottom';
-      list.style.maxHeight = Math.min(360, up ? above : below) + 'px';
+      list.style.maxHeight = Math.min(limit, up ? above : below) + 'px';
       list.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - list.offsetWidth - 8)) + 'px';
       list.style.top = (up ? rect.top - 6 - list.offsetHeight : rect.bottom + 6) + 'px';
     }
@@ -74,10 +80,15 @@ export function PaperSelect({ 'aria-label': label, options, name, value, default
     setCursor(null);
     const next = options[index].value;
     setLocal(next);
+    onChoose?.(next);
     if (index !== selected) onChange?.(next);
   }
 
   function keyDown(e: KeyboardEvent) {
+    if (e.altKey && onChoose && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      setCursor(null);
+      return;
+    }
     switch (e.key) {
       case 'ArrowDown': setCursor(open ? Math.min(active + 1, options.length - 1) : selected); break;
       case 'ArrowUp': setCursor(open ? Math.max(0, active - 1) : selected); break;
@@ -115,7 +126,7 @@ export function PaperSelect({ 'aria-label': label, options, name, value, default
         onKeyDown={keyDown}
         onBlur={() => setCursor(null)}
       >
-        <span>{options[selected]?.label ?? '暂无选项'}</span>
+        <span>{triggerLabel ?? options[selected]?.label ?? '暂无选项'}</span>
         <ChevronDown aria-hidden size={17} />
       </button>
       {open && createPortal(
