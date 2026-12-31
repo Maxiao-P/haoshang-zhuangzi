@@ -1177,26 +1177,12 @@ textarea {
 .slide-body > * {
   flex: none;
 }
-.slide-title {
-  font-size: 4.65em;
-  font-weight: 600;
-  line-height: 1.42;
-  color: #22463d;
-}
-.slide-subtitle {
-  color: #895538;
-  font-size: 2.45em;
-}
-.slide-content {
-  font-size: 3.33em;
-  line-height: 1.78;
-}
+.slide-title { font-weight: 600; }
 .slide.cover .slide-body,
 .slide.story .slide-body {
   right: 26%;
 }
 .cover .slide-title {
-  font-size: 6.15em;
   text-wrap: balance;
 }
 .cover .slide-title:after,
@@ -1207,14 +1193,6 @@ textarea {
   height: 0.22cqw;
   background: #96623e;
   margin-top: 2.6cqw;
-}
-.cover .slide-content {
-  font-size: 2.85em;
-  color: #645545;
-}
-.slide.original .slide-content {
-  font-size: 4.15em;
-  line-height: 1.86;
 }
 .slide .zhuangzi-original {
   font: inherit;
@@ -1232,23 +1210,12 @@ textarea {
 .quote .slide-content,
 .question .slide-content,
 .summary .slide-content {
-  font-size: 5.1em;
   text-wrap: balance;
-}
-.quote .slide-title,
-.question .slide-title {
-  font-size: 3em;
-  color: #96623e;
 }
 .summary .slide-title:after {
   margin-inline: auto;
 }
 .slide.compare { display: block; }
-.slide.story .slide-content { line-height: 1.85; }
-.slide.plain .slide-content { font-size: 3.55em; }
-.slide.question .slide-content { font-size: 5.45em; line-height: 1.55; color: #254b40; }
-.slide.summary .slide-content { font-size: 4.15em; }
-.slide.quote .slide-content { line-height: 1.62; }
 .twins {
   text-wrap: balance;
   display: grid;
@@ -1268,7 +1235,9 @@ textarea {
   letter-spacing: 0.15cqw;
   color: #315f53;
 }
+.imprint { letter-spacing: 0.55cqw; }
 .imprint i {
+  letter-spacing: 0;
   padding: 0.14cqw 0.3cqw;
   background: #a64536;
   color: white;

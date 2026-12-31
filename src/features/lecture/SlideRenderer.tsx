@@ -12,6 +12,35 @@ export const layouts: Record<SlideLayout, string> = {
   question: '讨论提问',
   summary: '收卷总结',
 };
+export const imprint = '经典共读';
+export const slideFooter = (layout: SlideLayout) => '濠 上　 ·　 ' + layouts[layout];
+
+export function slideType(layout: SlideLayout) {
+  const accent = layout === 'quote' || layout === 'question';
+  const [size, leading] = {
+    cover: [2.85, 1.78],
+    original: [4.15, 1.86],
+    plain: [3.55, 1.78],
+    quote: [5.1, 1.62],
+    story: [3.33, 1.85],
+    compare: [3.33, 1.78],
+    question: [5.45, 1.55],
+    summary: [4.15, 1.78],
+  }[layout];
+  return {
+    centered: accent || layout === 'summary',
+    title: {
+      size: accent ? 3 : layout === 'cover' ? 6.15 : 4.65,
+      leading: 1.42,
+      color: accent ? '96623E' : '22463D',
+    },
+    subtitle: { size: 2.45, leading: 1.58, color: '895538' },
+    content: {
+      size, leading,
+      color: layout === 'cover' ? '645545' : layout === 'question' ? '254B40' : '272A26',
+    },
+  };
+}
 export const themes: Record<BackgroundTheme, string> = {
   paper_plain: '月白宣纸',
   distant_hills: '远岫留白',
@@ -40,6 +69,8 @@ function Text({
   const ref = useRef<HTMLDivElement>(null);
   const [editing, set] = useState(false);
   const value = block[field] || '';
+  const { size, leading, color } = slideType(block.layout)[field];
+  const style = { fontSize: size + 'em', lineHeight: leading, color: '#' + color };
   const special =
     field === 'content' &&
     (block.layout === 'compare' ||
@@ -57,6 +88,7 @@ function Text({
       <div
         key="reading"
         className="slide-content"
+        style={style}
         role={change ? 'textbox' : undefined}
         aria-label={change ? names[field] : undefined}
         tabIndex={change ? 0 : undefined}
@@ -86,6 +118,7 @@ function Text({
   return (
     <div
       key="text"
+      style={style}
       ref={ref}
       className={'slide-' + field}
       role={change ? 'textbox' : undefined}
@@ -178,7 +211,7 @@ export function SlideRenderer({
       style={{ backgroundImage: 'url(' + slideBgArt(block.bg_theme) + ')' }}
     >
       <div className="imprint">
-        <i>濠</i> 经 典 共 读
+        <i>濠</i> {imprint}
       </div>
       <div ref={body} className="slide-body" style={{ fontSize: scale + 'cqw' }}>
         {(['title', 'subtitle', 'content'] as const).map((field) => (
@@ -191,7 +224,7 @@ export function SlideRenderer({
           />
         ))}
       </div>
-      <div className="slide-foot">濠 上　 ·　 {layouts[block.layout]}</div>
+      <div className="slide-foot">{slideFooter(block.layout)}</div>
     </div>
   );
 }

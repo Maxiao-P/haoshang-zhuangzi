@@ -61,7 +61,7 @@ describe('公开内容边界', () => {
   it('微信文本有标题、日期、核心和正文，隐藏内容与标题均不出现', () => {
     const lesson = { title: '逍遥游', lesson_date: '2026-12-30', core_takeaway: '从容' } as Lesson;
     const result = formatWeChatHandoutText(lesson, blocks);
-    expect(result).toContain('〔濠上 · 庄子分享讲义〕\n《逍遥游》\n日期：2026-12-30');
+    expect(result).toContain('〔濠上 · 经典共读讲义〕\n《逍遥游》\n日期：2026-12-30');
     expect(result).toContain('▎今日核心\n从容\n\n▎一起读\n北冥有鱼');
     expect(result).not.toMatch(/私人|家事|下次再谈|喝水|未公开|私下/);
   });

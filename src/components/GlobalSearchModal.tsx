@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CornerDownLeft } from 'lucide-react';
-import { Modal, useLoad, workTitle, useNav, formatNoteSource, fail, type Route } from '../lib/ui';
+import { B, Modal, useLoad, workTitle, useNav, formatNoteSource, fail, type Route } from '../lib/ui';
 import { callCommand } from '../lib/tauriApi';
 import type { Search } from '../types/contracts';
 
@@ -173,9 +173,19 @@ export function GlobalSearchModal({ close }: { close: () => void }) {
         </div>
         <footer className="row between">
           <span role="status">
-            {result ? (rows.length ? '共 ' + rows.length + ' 条' : '没有找到，换个词试试') : ''}
+            {result ? (rows.length ? '共 ' + rows.length + ' 条' : '没找到相符的内容，试试只搜其中几个字。') : ''}
           </span>
-          <span>↑↓ 选条目 · Enter 直达 · Esc 关闭</span>
+          {result && !rows.length ? (
+            <B kind="soft" onClick={() => {
+              if (bookId) setBook('');
+              else set('');
+              input.current?.focus();
+            }}>
+              {bookId ? '在全部典籍中查找' : '清空重搜'}
+            </B>
+          ) : (
+            <span>↑↓ 选条目 · Enter 直达 · Esc 关闭</span>
+          )}
         </footer>
       </div>
     </Modal>

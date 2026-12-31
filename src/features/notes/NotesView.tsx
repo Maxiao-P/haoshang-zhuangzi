@@ -117,7 +117,7 @@ export function NotesView({ id }: { id?: string }) {
             />
             {q || bookId || (type && type !== 'basket') ? (
               <>
-                没有找到相符的手记
+                <p>没找到相符的手记。换个词，或翻翻全部手记。</p>
                 <B
                   onClick={() => {
                     set('');
@@ -131,15 +131,19 @@ export function NotesView({ id }: { id?: string }) {
             ) : type === 'basket' ? (
               <>
                 <h3>本周备课篮还是空的</h3>
-                <p>挑几则想和大家聊的手记，攒成下次见面的提纲。</p>
-                <B onClick={() => go({ page: 'reader' })}>去研读，挑一句放入备课篮</B>
+                <p>{data.length ? '从手记里挑几则想和大家聊的，放进备课篮。' : '先记下想和大家聊的一句话，保存时勾选放进备课篮。'}</p>
+                {data.length ? (
+                  <B kind="soft" onClick={() => choose('')}>去挑手记</B>
+                ) : (
+                  <B kind="soft" onClick={() => open('quick')}>写一则手记</B>
+                )}
               </>
             ) : (
               <>
                 <h3>还没有手记</h3>
-                <p>今天读到哪一句，想多停一会儿？</p>
+                <p>写下今天读到的一句话，或是它让你想起的一件小事。</p>
                 <B kind="soft" onClick={() => open('quick')}>
-                  写第一篇手记
+                  写第一则手记
                 </B>
               </>
             )}

@@ -113,7 +113,7 @@ export function References({
                 </article>
               ) : tab === 'scholar_translation' ? (
                 <div className="stack wash">
-                  <p>本节暂未收录名家对照，可先参考通俗白话或添加手头书本摘录</p>
+                  <p>本节暂未收录名家对照，可先参考通俗白话或添加书摘</p>
                   <div className="row">
                     <B kind="secondary" onClick={() => show('plain')}>
                       看通俗白话
@@ -129,7 +129,10 @@ export function References({
                   </div>
                 </div>
               ) : (
-                <p>本节暂无相关资料。</p>
+                <div className="stack wash">
+                  <p>这一节还没有相关资料，可以添一则自己的书摘。</p>
+                  <B onClick={() => { show('excerpts'); expand(true); }}>添加书摘</B>
+                </div>
               ))}
             {tab === 'plain' && (
               <Annotations
@@ -203,6 +206,9 @@ export function References({
                   </B>
                 </article>
               ))}
+            {!entries.length && !form && (
+              <p className="quiet">手边的书里有哪句话能帮你读懂这一节？摘下来，连同书名一起存好。</p>
+            )}
             <B icon={Plus} kind="secondary" onClick={() => expand(!form)}>
               {form ? '收起' : '添加手头书本摘录'}
             </B>

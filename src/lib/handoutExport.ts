@@ -67,7 +67,7 @@ export function formatWeChatHandoutText(
 ): string {
   const pub = filterPublicBlocks(blocks, false);
   const lines: string[] = [];
-  lines.push(`〔濠上 · 庄子分享讲义〕`);
+  lines.push(`〔濠上 · 经典共读讲义〕`);
   lines.push(`《${lesson.title}》`);
   if (lesson.lesson_date) {
     lines.push(`日期：${lesson.lesson_date}`);

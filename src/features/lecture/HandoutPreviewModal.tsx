@@ -3,6 +3,7 @@ import { Copy, FolderOpen, ImageDown, Printer } from 'lucide-react';
 import { Modal, useLoad, B, toast, useTask } from '../../lib/ui';
 import {
   blockTypeLabel,
+  filterPublicBlocks,
   formatWeChatHandoutText,
   exportHandoutLongImage,
 } from '../../lib/handoutExport';
@@ -76,7 +77,7 @@ export function HandoutPreviewModal({
     lesson_date: data.share_date,
     core_takeaway: data.goal,
   };
-  const pub = data.blocks,
+  const pub = filterPublicBlocks(data.blocks),
     blocked = data.blocked_matches.length > 0,
     disabled = busy || blocked;
   return (
@@ -128,7 +129,7 @@ export function HandoutPreviewModal({
       {!blocked && (
         <article className="handout-print-root stack pad" data-theme="moon_white" ref={ref}>
           <header className="row between">
-            濠上 · 庄子分享讲义<time>{lesson.lesson_date}</time>
+            濠上 · 经典共读讲义<time>{lesson.lesson_date}</time>
           </header>
           <h1>{lesson.title}</h1>
           {lesson.core_takeaway && <p className="wash prose">今日核心　{lesson.core_takeaway}</p>}

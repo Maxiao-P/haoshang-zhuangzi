@@ -79,7 +79,10 @@ export function Materials({ close, insert }: Props) {
         ))}
       {byChapter && !selected ? (
         rows ? (
-          <p>本书暂无篇目</p>
+          <div>
+            <p>这本书还没有篇目，先翻翻手记吧。</p>
+            <B onClick={() => { setBook(''); setTab('手记'); }}>查看全部手记</B>
+          </div>
         ) : (
           chapters.pending
         )
@@ -89,6 +92,15 @@ export function Materials({ close, insert }: Props) {
           tab={tab}
           book={scope}
           chapter={selected}
+          browse={() => {
+            if (tab === '原文') {
+              setBook('');
+              setTab('手记');
+            } else {
+              if (!book) setBook(settings.last_book_id || 'zhuangzi');
+              setTab('原文');
+            }
+          }}
           insert={insert}
         />
       )}
@@ -102,7 +114,9 @@ function Excerpts({
   book,
   chapter,
   insert,
+  browse,
 }: {
+  browse: () => void;
   tab: Tab;
   book: string;
   chapter?: string;
@@ -146,13 +160,20 @@ function Excerpts({
         {source.error || !items ? (
           source.pending
         ) : !items.length ? (
-          <p className="quiet">
-            {query
-              ? '没有找到匹配的素材。'
-              : tab === '备课篮'
-                ? '备课篮还是空的。选「原文」从五部典籍中摘录，或从手记里选材。'
-                : '这里还没有素材，试试其他篇目或分类。'}
-          </p>
+          <div>
+            <p className="quiet">
+              {query.trim() ? '没找到这段素材，试试只搜几个字。'
+                : {
+                    备课篮: '备课篮还是空的。先挑一段原文，和大家一起读吧。',
+                    原文: '这一篇还没有原文，可以先从手记里挑几句。',
+                    我的白话: '这一篇还没写过白话，先看看原文吧。',
+                    手记: '这里还没有手记，可以先从原文里选一句。',
+                  }[tab]}
+            </p>
+            <B kind="soft" onClick={query.trim() ? () => search('') : browse}>
+              {query.trim() ? '清空搜索' : tab === '原文' ? '查看全部手记' : '去选原文'}
+            </B>
+          </div>
         ) : (
           items.map(({ text, name, personal, p }, i) => (
             <article key={i}>

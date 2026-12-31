@@ -130,7 +130,7 @@ export function LectureHallView({ route }: { route?: Route }) {
     choose(undefined);
   }
   function select(file?: File) {
-    if (file && file.size > 80 * 1024 * 1024) return toast('文件不能超过 80 MB');
+    if (file && file.size > 80 * 1024 * 1024) return toast('这份课件有些大，请选一份不超过 80 MB 的文件。');
     if (!file || !/\.(pdf|pptx)$/i.test(file.name)) return toast('请选择 PPTX 或 PDF 文件');
     choose(file);
     show('import');
@@ -260,11 +260,19 @@ export function LectureHallView({ route }: { route?: Route }) {
           ))}
         </div>
         {list && !list.length && (
-          <p className="quiet">
-            {q || filter
-              ? '没有找到符合条件的课件。'
-              : '结课归档后，课件会留在这里。也可以直接拖入 PPTX 或 PDF。'}
-          </p>
+          <div className="row">
+            {q || filter ? (
+              <>
+                <p className="quiet">没找到这份课件。可以换个词，或看看全部课件。</p>
+                <B kind="soft" onClick={() => { search(''); set(0); }}>查看全部课件</B>
+              </>
+            ) : (
+              <>
+                <p className="quiet">讲完一课，归档后就能在这里重温。以前的课件也可以收进来。</p>
+                <B kind="soft" onClick={() => show('import')}>导入 PPTX 或 PDF</B>
+              </>
+            )}
+          </div>
         )}
       </div>
       {modal === 'create' && (

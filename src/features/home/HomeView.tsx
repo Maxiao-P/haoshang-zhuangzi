@@ -177,9 +177,10 @@ export function HomeView() {
               </button>
             ))}
             {!data.recent_notes.length && (
-              <B icon={NotebookPen} onClick={() => open('quick')}>
-                写下第一则感悟
-              </B>
+              <>
+                <p className="quiet">读到喜欢的一句，随手记在这里。</p>
+                <B icon={NotebookPen} onClick={() => open('quick')}>写一则手记</B>
+              </>
             )}
             <B icon={ShoppingBasket} onClick={() => go({ page: 'notes', id: 'basket' })}>
               本周备课篮 · {data.basket_count} 条 →

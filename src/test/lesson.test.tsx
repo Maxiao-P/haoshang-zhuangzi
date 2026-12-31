@@ -125,6 +125,8 @@ it('模板生活案例默认私密，课后计划以私人提醒加入，旧课�
 
 import { SlideStudioView } from '../features/lecture/SlideStudioView';
 import { LectureHallView } from '../features/lecture/LectureHallView';
+import { ExportDialog } from '../features/lecture/ExportDialog';
+import { layouts } from '../features/lecture/SlideRenderer';
 import { exportLessonToPptx } from '../features/lecture/pptxExport';
 import JSZip from 'jszip';
 it('编辑画布与讲师备注独立保存，切页前完成写入', async () => {
@@ -195,6 +197,38 @@ it('标准宽屏 PPTX 嵌入图片与可编辑文本，检查全部 XML 和自�
       expect(xml).not.toMatch(/next_time|speaker_notes|下周再说|个人提醒|喝水|隐藏故事|关联隐私/);
       expect(xml.includes('讲师私密')).toBe(includeSpeakerNotes);
     }
+    const kinds = Object.keys(layouts) as LinkedBlock['layout'][];
+    const pages = kinds.map((layout) => ({
+      ...base, layout, subtitle: '小引',
+      content: layout === 'compare' ? '左栏---右栏' : '共读',
+    }));
+    const long = '一段很长的原文'.repeat(60);
+    const result = await exportLessonToPptx(detail.lesson, [
+      ...pages, { ...base, content: long },
+    ], { download: false });
+    const zip = await JSZip.loadAsync(result, { base64: true });
+    const read = (i: number) => zip.file('ppt/slides/slide' + (i + 1) + '.xml')!.async('string');
+    for (const [index, layout] of kinds.entries()) {
+      const xml = await read(index);
+      expect(xml).toContain('经典共读');
+      expect(xml).toContain(layouts[layout]);
+      expect(xml).toContain('Noto Serif SC');
+      expect(xml).toContain('895538');
+      expect(xml).toContain(layout === 'question' ? '254B40' : layout === 'cover' ? '645545' : '272A26');
+      expect(xml).not.toContain('---');
+      if (layout === 'compare') {
+        expect(xml).toMatch(/左栏.*右栏/s);
+        expect(xml).toContain('B19E87');
+      }
+    }
+    const xml = await read(kinds.length);
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    const body = Array.from(doc.getElementsByTagName('p:sp')).find((el) => el.textContent === long)!;
+    expect(Number(body.getElementsByTagName('a:rPr')[0].getAttribute('sz'))).toBeLessThan(4896);
+    const y = Number(body.getElementsByTagName('a:off')[0].getAttribute('y'));
+    const h = Number(body.getElementsByTagName('a:ext')[0].getAttribute('cy'));
+    expect(y).toBeGreaterThanOrEqual(6858000 * 0.14);
+    expect(y + h).toBeLessThanOrEqual(6858000 * 0.87 + 1);
   } finally {
     vi.unstubAllGlobals();
   }
@@ -302,6 +336,21 @@ it('精简模式保留当前页、跳至后续必讲页、末尾回落到最后�
   fireEvent.click(screen.getByText('已上完课，去归档'));
   expect(screen.getByText('确认归档')).toBeVisible();
 });
+it('受限译文不能保存为 PPTX，导出窗口不提供讲师备注开关', async () => {
+  invoke.mockResolvedValue({
+    blocks: [base],
+    hidden_count: 0,
+    blocked_matches: [{ block_index: 1, title: '故事', source: '受限来源', fragment: '已遮蔽' }],
+  });
+  render(<ExportDialog detail={detail} close={() => {}} />);
+  await screen.findByRole('alert');
+  expect(screen.getByText('保存公开版')).toBeDisabled();
+  expect(screen.queryByRole('switch')).toBeNull();
+  fireEvent.click(screen.getByText('保存公开版'));
+  expect(invoke.mock.calls.map(([cmd]) => cmd)).not.toContain('save_exported_file');
+  expect(invoke).toHaveBeenCalledWith('get_audited_handout', { lessonId: 'l' });
+});
+
 it('公开审核命中后禁用文字、长图与打印，不渲染原始讲义', async () => {
   invoke.mockResolvedValue({
     blocks: [],
@@ -324,7 +373,7 @@ it('微信和预览只取审核结果', async () => {
     title: '审核课程',
     goal: '审核目标',
     share_date: '2026-10-01',
-    blocks: [{ ...base, content: '审核正文' }],
+    blocks: [{ ...base, content: '审核正文' }, ...detail.blocks.slice(1)],
     hidden_count: 3,
     blocked_matches: [],
   });
@@ -334,6 +383,7 @@ it('微信和预览只取审核结果', async () => {
   expect(writeText.mock.calls[0][0]).toContain('审核正文');
   expect(writeText.mock.calls[0][0]).not.toMatch(/秋水|讲师私密|一起想一想/);
   expect(document.querySelector('.handout-print-root')).toHaveTextContent('审核目标');
+  expect(document.querySelector('.handout-print-root')).not.toHaveTextContent(/喝水|下周再说/);
 });
 it('锁定页面、留到下次并将长文移入备注，立即落盘时保留原备注', async () => {
   render(<SlideStudioView lessonId="l" />);

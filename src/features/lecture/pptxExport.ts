@@ -2,7 +2,63 @@ import type { Lesson, LinkedBlock, PublicBlock } from '../../types/contracts';
 import { filterPublicBlocks } from '../../lib/handoutExport';
 import { callCommand, isTauriRuntime } from '../../lib/tauriApi';
 import { slideBgArt } from '../../assets/art/manifest';
-import { halves } from './SlideRenderer';
+import { halves, imprint, slideFooter, slideType } from './SlideRenderer';
+
+// Same units as the 16:9 preview: 100 cqw = 960 pt in LAYOUT_WIDE.
+const pt = 9.6;
+const inch = pt / 72;
+const top = 56.25 * 0.14;
+const available = 56.25 * 0.73;
+
+function compose(b: Pick<PublicBlock, 'title' | 'subtitle' | 'content' | 'layout'>) {
+  const width = b.layout === 'cover' || b.layout === 'story' ? 66 : 84;
+  const style = slideType(b.layout);
+  const fields = (['title', 'subtitle', 'content'] as const).flatMap((key) => {
+    if (!b[key]) return [];
+    const split = key === 'content' && b.layout === 'compare';
+    const columns = (split ? halves(b[key]) : [b[key]]).map((text, index) => ({
+      text,
+      x: index ? 56.12 : 8,
+      w: split ? (index ? 35.88 : 40) : width,
+      lines: text.split(/\r?\n/).map((line) => Array.from(line).length),
+    }));
+    return [{
+      key, columns, ...style[key],
+      rule: key === 'title' && (b.layout === 'cover' || b.layout === 'summary'),
+    }];
+  });
+  // PowerPoint may only recalculate shrink-to-fit after editing. Size the
+  // entire stack up front, accounting for hard breaks and the taller column.
+  function measure(scale: number) {
+    const gap = 1.4 * scale;
+    let height = 0;
+    const rows = fields.map((field, index) => {
+      const size = field.size * scale;
+      const lines = Math.max(...field.columns.map((col) => {
+        const perLine = Math.max(1, Math.floor(col.w / size));
+        return col.lines.reduce((n, count) => n + Math.max(1, Math.ceil(count / perLine)), 0);
+      }));
+      const h = size * field.leading * lines;
+      if (index) height += gap;
+      const y = height;
+      height += h + (field.rule ? 2.82 : 0);
+      return { ...field, size, y, h };
+    });
+    return { rows, height };
+  }
+  let low = 0, high = 1;
+  if (measure(1).height <= available) low = 1;
+  for (let i = 0; i < 14 && low < 1; i++) {
+    const mid = (low + high) / 2;
+    if (measure(mid).height <= available) low = mid;
+    else high = mid;
+  }
+  const { rows, height } = measure(low);
+  if (rows.some((r) => r.size * pt < 1))
+    throw Error('这一页的文字太多了，请分成几页再导出。');
+  return { rows, start: top + (available - height) / 2, centered: style.centered };
+}
+
 export function asData(file: Blob) {
   return new Promise<string>((resolve, reject) => {
     const r = new FileReader();
@@ -17,7 +73,7 @@ export async function exportLessonToPptx(
   options: { includeSpeakerNotes?: boolean; compact20Min?: boolean; download?: boolean } = {},
 ) {
   const pages = filterPublicBlocks(blocks, options.compact20Min);
-  if (!pages.length) throw Error('还没有可以公开的幻灯片');
+  if (!pages.length) throw Error('还没有可以公开的幻灯片，请先选一页给学员看。');
   const { default: Pptx } = await import('pptxgenjs');
   const doc = new Pptx();
   doc.layout = 'LAYOUT_WIDE';
@@ -28,59 +84,56 @@ export async function exportLessonToPptx(
     const url = slideBgArt(b.bg_theme);
     if (!images.has(url)) {
       const result = await fetch(url);
-      if (!result.ok) throw Error('卷画读取失败');
+      if (!result.ok) throw Error('没能读取课件背景，请重新打开课件再试。');
       images.set(url, await asData(await result.blob()));
     }
     const s = doc.addSlide();
     s.background = { data: images.get(url)! };
-    const centered = ['question', 'quote', 'summary'].includes(b.layout),
-      cover = b.layout === 'cover';
-    const w = cover || b.layout === 'story' ? 8.6 : 11.2;
-    function box(
-      t: string,
-      x: number,
-      y: number,
-      width: number,
-      h: number,
-      fontSize: number,
-      color = '272A26',
-    ) {
-      if (t)
-        s.addText(t, {
-          x,
-          y,
-          w: width,
-          h,
-          fontSize,
-          fontFace: '宋体',
+    const { rows, start, centered } = compose(b);
+    const font = {
+      fontFace: 'Noto Serif SC', lang: 'zh-CN', margin: 0, fit: 'shrink' as const,
+      paraSpaceBefore: 0, paraSpaceAfter: 0,
+    };
+    s.addText('濠', {
+      ...font, x: 8 * inch, y: 3.4 * inch, w: 2.25 * inch, h: 2.45 * inch,
+      fontSize: 1.65 * pt, color: 'FFFFFF', fill: { color: 'A64536' }, align: 'center',
+    });
+    s.addText(imprint, {
+      ...font, x: 10.8 * inch, y: 3.4 * inch, w: 12 * inch, h: 2.45 * inch,
+      fontSize: 1.65 * pt, charSpacing: 0.55 * pt, color: '315F53',
+    });
+    s.addShape(doc.ShapeType.line, {
+      x: 8 * inch, y: 52.43 * inch, w: 65 * inch, h: 0,
+      line: { color: 'BFB398', width: 0.08 * pt },
+    });
+    s.addText(slideFooter(b.layout), {
+      ...font, x: 75 * inch, y: 51.42 * inch, w: 17 * inch, h: 2.02 * inch,
+      fontSize: 1.28 * pt, charSpacing: 0.15 * pt, color: '796553', align: 'right',
+    });
+    for (const row of rows) {
+      const y = start + row.y;
+      for (const col of row.columns) {
+        if (!col.text) continue;
+        s.addText(col.text, {
+          ...font, x: col.x * inch, y: y * inch, w: col.w * inch, h: row.h * inch,
+          fontSize: row.size * pt, bold: row.key === 'title', color: row.color,
           align: centered ? 'center' : 'left',
-          valign: 'middle',
-          fit: 'shrink',
-          color,
-          margin: 0,
+          valign: row.columns.length === 2 ? 'top' : 'middle',
+          lineSpacing: row.size * pt * row.leading,
+          wrap: true,
+        });
+      }
+      if (row.columns.length === 2)
+        s.addShape(doc.ShapeType.line, {
+          x: 52 * inch, y: y * inch, w: 0, h: row.h * inch,
+          line: { color: 'B19E87', width: 0.12 * pt },
+        });
+      if (row.rule)
+        s.addShape(doc.ShapeType.line, {
+          x: (centered ? 47 : 8) * inch, y: (y + row.h + 2.71) * inch, w: 6 * inch, h: 0,
+          line: { color: '96623E', width: 0.22 * pt },
         });
     }
-    box('濠 上   ·   经 典 共 读', 1, 0.42, 3, 0.42, 13, '315F53');
-    s.addShape(doc.ShapeType.line, {
-      x: 1,
-      y: 6.87,
-      w: 11.25,
-      h: 0,
-      line: { color: 'C6BDA7', width: 0.8 },
-    });
-    box(b.title, 1, cover ? 1.65 : 1, w, cover ? 2.35 : 1.25, cover ? 46 : 32, '254B40');
-    box(b.subtitle, 1, cover ? 4 : 2.25, w, 0.65, 20, '96623E');
-    if (b.layout === 'compare')
-      halves(b.content).forEach((t, i) => box(t, 1 + i * 5.85, 2.95, 5.35, 3.4, 25));
-    else
-      box(
-        b.content,
-        1,
-        cover ? 4.7 : 2.95,
-        w,
-        cover ? 1.55 : 3.45,
-        centered ? 36 : b.layout === 'original' ? 32 : 24,
-      );
     if (options.includeSpeakerNotes && b.speaker_notes) s.addNotes(b.speaker_notes);
   }
   const filename =

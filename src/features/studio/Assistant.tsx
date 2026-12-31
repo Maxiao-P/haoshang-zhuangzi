@@ -33,7 +33,7 @@ export function Assistant({
       ...permitted.map((r) => r.content),
       ...entries.map((r) => r.book_title + '：' + r.content),
     ];
-    if (action === 'compare_references' && !references.length) return toast('没有可发送的参考。');
+    if (action === 'compare_references' && !references.length) return toast('这一节还没有可供助教对照的资料。可以先在「我的书摘」里添一则。');
     const content =
       action === 'compare_references'
         ? references.join('\n')
@@ -44,7 +44,7 @@ export function Assistant({
             : value;
     const blocked = builtins.filter((r) => r.ai_allowed !== true || r.kind === 'scholar_translation');
     if (blocked.some((r) => r.content && (content.includes(r.content) || original.includes(r.content))))
-      return toast('包含仅供本机研读的文字，已取消发送。');
+      return toast('包含仅供本机研读的文字，已取消发送。请用自己的话改写后再试。');
     set(undefined);
     const r = await callCommand('invoke_ai_assistant', {
       request: {

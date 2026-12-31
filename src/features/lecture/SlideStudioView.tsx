@@ -410,6 +410,7 @@ function Editor({ detail }: { detail: LessonDetail }) {
             </div>
           ) : (
             <div className="empty">
+              <p>从一段原文或一个想和大家聊的问题开始吧。</p>
               <B kind="primary" onClick={() => open('add')}>
                 选择第一页版式
               </B>

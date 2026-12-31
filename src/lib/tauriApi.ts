@@ -64,8 +64,15 @@ export async function listenUpdateProgress(
 }
 
 export function formatError(err: unknown): string {
-  if (typeof err === 'string') return err;
-  if (err instanceof Error) return err.message;
+  const message = (typeof err === 'string' ? err : err instanceof Error ? err.message : '').trim();
+  if (/clipboard/i.test(message)) return '没能复制，请检查剪贴板权限后再试。';
+  if (/EACCES|permission denied|access is denied|os error 5\b/i.test(message))
+    return '没有权限打开或保存文件，请检查文件夹权限后再试。';
+  if (/ENOSPC|disk full|os error 112\b/i.test(message))
+    return '磁盘空间不足，请腾出一些空间后再试。';
+  if (/failed to fetch|networkerror|timed? ?out|ECONNREFUSED/i.test(message))
+    return '暂时连不上服务，请检查网络或服务设置后再试。';
+  if (/[\u4e00-\u9fff]/.test(message)) return message;
   return '操作未能完成，请稍后重试。';
 }
 
