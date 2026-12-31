@@ -102,7 +102,8 @@ it('手记和全局搜索按书过滤，命中项可跳转到对应原文', asyn
   render(<App />);
   fireEvent.click(screen.getByText('我的手记'));
   await screen.findByText('明德');
-  fireEvent.change(await screen.findByLabelText('按典籍筛选手记'), { target: { value: 'lunyu' } });
+  fireEvent.click(await screen.findByRole('combobox', { name: '按典籍筛选手记' }));
+  fireEvent.click(screen.getByRole('option', { name: '论语' }));
   await waitFor(() => expect(screen.queryByText('明德')).toBeNull());
   expect(screen.getByText(/出自 · 《论语·学而》/)).toBeVisible();
   expect(invoke).toHaveBeenCalledWith('list_notes', { filter: { book_id: 'lunyu' } });

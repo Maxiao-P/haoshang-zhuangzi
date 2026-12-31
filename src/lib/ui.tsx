@@ -145,7 +145,7 @@ export function Modal({
         }
         if (e.key === 'Tab') {
           const list = ref.current!.querySelectorAll<HTMLElement>(
-            'button:enabled,input:enabled,textarea:enabled,select:enabled,summary',
+            'button:enabled,input:enabled,textarea:enabled,summary',
           );
           const first = list[0],
             last = list[list.length - 1];

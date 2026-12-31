@@ -1,3 +1,4 @@
+import { PaperSelect } from '../../components/PaperSelect';
 import { useState } from 'react';
 import { PanelRightClose, Plus, LockKeyhole } from 'lucide-react';
 import { B, useLoad, formatNoteSource, noteTypes } from '../../lib/ui';
@@ -63,21 +64,15 @@ export function Materials({
         ))}
       </div>
       {(tab === 1 || tab === 2) && (
-        <select
-          className="select"
+        <PaperSelect
           aria-label="篇目"
           value={chapter}
-          onChange={(e) => {
-            pick(e.target.value);
+          onChange={(value) => {
+            pick(value);
             source.set(undefined);
           }}
-        >
-          {chapters.data?.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.title}
-            </option>
-          ))}
-        </select>
+          options={(chapters.data ?? []).map(c => ({ value: c.id, label: c.title }))}
+        />
       )}
       <input
         className="input"

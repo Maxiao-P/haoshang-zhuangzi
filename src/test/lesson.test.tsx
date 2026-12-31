@@ -191,13 +191,15 @@ it('标准宽屏 PPTX 嵌入图片与可编辑文本，检查全部 XML 和自�
 });
 it('对照页编辑后分栏，再切换版式不遗留重复内容', async () => {
   const { container } = render(<SlideStudioView lessonId="l" />);
-  fireEvent.change(await screen.findByLabelText('版式'), { target: { value: 'compare' } });
+  fireEvent.click(await screen.findByRole('combobox', { name: '版式' }));
+  fireEvent.click(screen.getByRole('option', { name: '对照思考' }));
   fireEvent.focus(screen.getByLabelText('正文'));
   const body = screen.getByLabelText('正文');
   fireEvent.input(body, { target: { textContent: '从前---现在' } });
   fireEvent.blur(body);
   expect(container.querySelectorAll('.canvas .twins>div')).toHaveLength(2);
-  fireEvent.change(screen.getByLabelText('版式'), { target: { value: 'plain' } });
+  fireEvent.click(screen.getByRole('combobox', { name: '版式' }));
+  fireEvent.click(screen.getByRole('option', { name: '白话讲解' }));
   expect(screen.getByLabelText('正文').textContent).toBe('从前---现在');
 });
 it('拖入旧课件按二进制内容归档，不传本机文件路径', async () => {

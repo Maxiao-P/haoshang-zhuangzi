@@ -64,7 +64,8 @@ label:has(input[type='checkbox']) {
   display: flex;
   align-items: center;
 }
-label > .select,
+label > .paper-select { margin-top: 8px; }
+
 label > .textarea,
 label > .input {
   display: block;
@@ -185,9 +186,11 @@ textarea {
   padding: 14px 4px;
   border-bottom: 1px solid var(--border-subtle);
 }
-.line:hover {
-  color: var(--accent);
-  background: var(--bg-hover);
+@media (hover: hover) and (pointer: fine) {
+  .line:hover {
+    color: var(--accent);
+    background: var(--bg-hover);
+  }
 }
 .empty {
   display: grid;
@@ -233,7 +236,7 @@ textarea {
 }
 .reading-roll {
   flex: 1;
-  background: var(--bg-paper);
+  background: var(--paper-grain), var(--bg-paper);
   padding-inline: 0;
 }
 .reader .companion {
@@ -307,7 +310,7 @@ textarea {
   border-left: 1px solid var(--border-strong);
 }
 .desk > section:nth-child(2):has(.tabs) {
-  background: color-mix(in srgb, var(--bg-paper) 86%, transparent);
+  background: var(--paper-grain), color-mix(in srgb, var(--bg-paper) 86%, transparent);
 }
 .desk > section > :not(.reference-body) {
   flex-shrink: 0;
@@ -504,18 +507,16 @@ textarea {
 .seal {
   display: inline-block;
   writing-mode: vertical-rl;
-  font: 600 14px/1 var(--font-serif);
-  letter-spacing: 2px;
-  border: 1px solid #a64536;
-  color: #a64536;
-  border-radius: 3px;
-  padding: 4px 3px;
+  font: 600 max(14px, var(--text-small))/1.08 var(--font-serif);
+  letter-spacing: .1em;
+  color: var(--seal);
+  border: 1.5px solid currentColor;
+  border-radius: 3px 2px 4px 2px;
+  padding: .32em .19em .22em;
   vertical-align: middle;
-  transform: rotate(2deg);
-}
-[data-theme='night_ink'] .seal {
-  color: #f59987;
-  border-color: currentColor;
+  background: var(--fiber), color-mix(in srgb, currentColor 5%, transparent);
+  box-shadow: inset 0 0 2px color-mix(in srgb, currentColor 26%, transparent);
+  transform: rotate(1.5deg);
 }
 .eyebrow,
 .recent small,
@@ -725,7 +726,7 @@ textarea {
   color: var(--ink-muted, var(--text-muted));
   border-radius: var(--radius-sm);
 }
-.more > button:is(:hover, [aria-expanded='true']) {
+.more > button[aria-expanded='true'] {
   background: var(--accent-soft);
   color: var(--accent);
 }
@@ -851,17 +852,21 @@ textarea {
 }
 .desk h2:before {
   content: '';
-  width: 4px;
-  height: 21px;
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  border: 1px solid var(--ochre);
+  box-shadow: inset 0 0 0 1px var(--bg-paper);
   background: var(--ochre);
 }
 .desk .writing {
   font: 400 var(--text-plain) / 2 var(--reading-font);
-  background: repeating-linear-gradient(
+  background-image: repeating-linear-gradient(
       transparent 0 calc(2em - 1px),
       var(--border-subtle) calc(2em - 1px) 2em
-    )
-    content-box;
+    ), var(--fiber);
+  background-clip: content-box, padding-box;
+  background-origin: content-box, padding-box;
 }
 .terms {
   margin-top: 20px;
@@ -928,7 +933,9 @@ textarea {
   border-bottom: 2px solid transparent;
   color: var(--text-secondary);
 }
-.tabs button:hover { background: var(--bg-subtle); }
+@media (hover: hover) and (pointer: fine) {
+  .tabs button:hover { background: var(--bg-subtle); }
+}
 .tabs button[aria-pressed='true'] {
   border-color: currentColor;
   color: var(--accent);
@@ -1128,8 +1135,10 @@ textarea {
   cursor: text;
   outline-offset: 0.44cqw;
 }
-.slide [contenteditable='plaintext-only']:hover {
-  outline: 1px dashed #42695870;
+@media (hover: hover) and (pointer: fine) {
+  .slide [contenteditable='plaintext-only']:hover {
+    outline: 1px dashed #42695870;
+  }
 }
 .slide [contenteditable='plaintext-only']:focus {
   outline: 1px solid #426958;
@@ -1187,8 +1196,7 @@ textarea {
   border-bottom: 1px solid var(--border-strong);
   z-index: 2;
 }
-.toolbar input,
-.format select {
+.toolbar input {
   background: transparent;
   border: 0;
   padding: 8px 4px;
@@ -1280,13 +1288,13 @@ textarea {
   z-index: 1;
   gap: 12px;
 }
-.format select {
+.format .paper-select {
+  width: auto;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 6px 12px;
+  font-size: inherit;
   color: var(--accent);
-  border-right: 1px solid var(--border-strong);
-  padding-right: 10px;
-}
-.format select option {
-  background: var(--bg-paper);
 }
 .canvas {
   width: min(93%, calc((100dvh - 355px) * 1.7778));
@@ -1346,7 +1354,7 @@ textarea {
   opacity: 1;
 }
 .materials .input,
-.materials .select {
+.materials .paper-select {
   font-size: 15px;
   padding: 8px;
   margin-bottom: 8px;
@@ -1536,10 +1544,14 @@ textarea {
 [data-theme='night_ink'] .bookmarks img {
   opacity: 0.2;
 }
+.journal .empty img { mix-blend-mode: multiply; }
+[data-theme='night_ink'] .journal .empty img {
+  filter: invert(1);
+  mix-blend-mode: screen;
+}
 .journal aside {
   width: clamp(260px, 16vw, 290px);
 }
-.journal nav small { font-variant-numeric: tabular-nums; }
 .journal nav .btn {
   width: 100%;
   justify-content: space-between;
@@ -1677,6 +1689,20 @@ textarea {
   transform-origin: left center;
 }
 
+.desk > section.pad + section.pad {
+  box-shadow: inset 1px 0 var(--hairline), inset 6px 0 14px -12px var(--shadow-ink);
+}
+.reader > aside, .journal aside, .desk-tools, .toolbar, .materials, .film {
+  background-image: var(--fiber);
+}
+.reader > aside, .journal aside, .reader .companion, .desk > section + section,
+.top-nav, .desk-tools {
+  border-color: var(--hairline);
+}
+[data-theme='night_ink'] .reading-roll {
+  background: var(--fiber), radial-gradient(ellipse at 36% 25%, #ffcc841c, transparent 72%), var(--bg-paper);
+}
+
 /* 研读 · 篇目 */
 .reader .toc {
   display: flex;
@@ -1697,7 +1723,6 @@ textarea {
   flex: none;
 }
 .reader-switch {
-  background: var(--bg-subtle);
   border-radius: var(--radius-sm);
   padding: 3px;
   gap: 2px;
@@ -1709,20 +1734,30 @@ textarea {
   gap: 3px;
   flex: 1;
 }
-.reader-turn .btn:not(:disabled):hover {
-  background: var(--accent-soft);
-  color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .reader-turn .btn:not(:disabled):hover {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
 }
-.reader-switch .btn[aria-pressed='true'] {
-  background: var(--bg-paper);
+.reader-switch, .layout-options, .slide-options [role='group'] {
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg-paper));
+  box-shadow: var(--well);
+  border-color: var(--hairline);
+}
+:is(.reader-switch, .layout-options, .slide-options) .btn[aria-pressed='true'] {
+  background: var(--paper-grain), var(--bg-elevated);
+  border-color: transparent;
   color: var(--accent);
-  box-shadow: var(--shadow-soft);
+  box-shadow: var(--edge-light), var(--contact);
+}
+@media (hover: hover) and (pointer: fine) {
+  .more > button:hover { background: var(--accent-soft); color: var(--accent); }
 }
 .reader .toc nav {
   overflow-y: auto;
   min-height: 0;
   padding-right: 6px;
-  scrollbar-width: thin;
   overscroll-behavior: contain;
   overflow-anchor: none;
 }
@@ -1857,9 +1892,11 @@ textarea {
   border: 1px solid var(--border-subtle);
   font-family: var(--font-serif);
 }
-.chapter-end .btn:hover,
-.btn.note-source:hover {
-  border-color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .chapter-end .btn:hover,
+  .btn.note-source:hover {
+    border-color: var(--accent);
+  }
 }
 .note-source,
 .btn.note-source {
@@ -1890,8 +1927,10 @@ textarea {
   color: var(--accent);
   background: color-mix(in srgb, var(--bg-paper) 84%, transparent);
 }
-.reader .scroll-art .btn:hover {
-  background: var(--accent-soft);
+@media (hover: hover) and (pointer: fine) {
+  .reader .scroll-art .btn:hover {
+    background: var(--accent-soft);
+  }
 }
 
 /* 随读书签 */
@@ -1979,7 +2018,6 @@ textarea {
 .companion-body {
   overflow: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
   padding: 18px 6px 28px 0;
   border-top: 1px solid var(--border-strong);
 }
@@ -2107,7 +2145,8 @@ textarea {
   vertical-align: middle;
   font-size: 14px;
   color: #fff8ed;
-  background: #a63d30;
+  background-color: #a63d30;
+  border-color: #9e372b;
 }
 .shelf article > .btn {
   color: var(--accent);
@@ -2123,7 +2162,6 @@ textarea {
 }
 .slide-options [role='group'] {
   gap: 2px;
-  background: var(--bg-subtle);
   border-radius: 8px;
   padding: 3px;
 }
@@ -2132,10 +2170,7 @@ textarea {
   padding: 4px 10px;
   font-size: 15px;
 }
-.slide-options .btn[aria-pressed='true'] {
-  background: var(--accent);
-  color: var(--text-on-accent);
-}
+
 .agent-panel {
   overflow-wrap: anywhere;
 }
@@ -2399,9 +2434,6 @@ button, summary, [role='button'] {
     color var(--dur-ui) ease,
     transform var(--dur-press) var(--ease-out);
 }
-.creator-colophon-btn:active {
-  transform: scale(0.97);
-}
 .creator-colophon-text strong {
   color: var(--ink-primary);
   font-weight: 600;
@@ -2586,12 +2618,18 @@ button, summary, [role='button'] {
 .canon-grid strong small {
   color: var(--accent);
 }
-.canon-grid button[aria-current],
-.canon-grid button:hover,
-.home-library > button:hover {
+.canon-grid button[aria-current] {
   border-color: var(--accent);
   color: var(--accent);
   background-color: var(--accent-soft);
+}
+@media (hover: hover) and (pointer: fine) {
+  .canon-grid button:hover,
+  .home-library > button:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background-color: var(--accent-soft);
+  }
 }
 .canon-grid button[aria-current] {
   box-shadow: inset 3px 0 var(--accent);
@@ -2607,8 +2645,10 @@ button, summary, [role='button'] {
   border-radius: 999px;
   font-size: var(--text-small);
 }
-.book-filter button:hover {
-  background: var(--bg-subtle);
+@media (hover: hover) and (pointer: fine) {
+  .book-filter button:hover {
+    background: var(--bg-subtle);
+  }
 }
 .book-filter button[aria-pressed='true'] {
   color: var(--text-on-accent);

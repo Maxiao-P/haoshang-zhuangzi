@@ -2,13 +2,17 @@
 
 :root,
 [data-theme='moon_white'] {
-  --bg-app: #eeeae0;
-  --window-light: #fffef6c7;
+  --bg-app: #dce8e4;
+  --window-light: #fcfff9ca;
   --hills-opacity: 0.12;
-  --bg-paper: #fcfaf4;
-  --bg-elevated: #ffffff;
-  --bg-subtle: #edf1ec;
-  --bg-hover: #e5ece7;
+  --paper-light: #ffffff7a;
+  --glint: #ffffffc4;
+  --shadow-ink: #213f37;
+  --seal: #a43c2c;
+  --bg-paper: #f3f8f4;
+  --bg-elevated: #fbfdf9;
+  --bg-subtle: #e2eeea;
+  --bg-hover: #d7e9e3;
 
   --text-primary: #272a26;
   --text-secondary: #56645f;
@@ -30,14 +34,15 @@
   --mark-favorite-bg: #e1ede6;
   --mark-unclear-line: #b4784f;
   --mark-share-border: #35695f;
-
-  --shadow-soft: 0 6px 24px #4133210c, 0 1px 3px #4133210b;
-  --shadow-popover: 0 10px 30px rgba(37, 47, 44, 0.11);
 }
 
 [data-theme='warm_paper'] {
-  --bg-app: #e8deca;
-  --bg-paper: #f8f4ea;
+  --bg-app: #eae1cf;
+  --window-light: #fffdf2ce;
+  --paper-light: #fffefa91;
+  --glint: #fffef5eb;
+  --shadow-ink: #543819;
+  --bg-paper: #faf5e9;
   --bg-elevated: #fdfaf3;
   --bg-subtle: #eae2d3;
   --bg-hover: #e2d8c6;
@@ -62,17 +67,19 @@
   --mark-favorite-bg: #e4ebdf;
   --mark-unclear-line: #a86a40;
   --mark-share-border: #3d685c;
-
-  --shadow-soft: 0 2px 10px rgba(43, 37, 32, 0.05);
-  --shadow-popover: 0 10px 30px rgba(43, 37, 32, 0.12);
 }
 
 [data-theme='night_ink'] {
-  --bg-app: #181e1c;
-  --window-light: #a9c9b411;
+  color-scheme: dark;
+  --bg-app: #161e1d;
+  --paper-light: #ffcb8515;
+  --glint: #fff2d51c;
+  --shadow-ink: #030807;
+  --seal: #ef9983;
+  --window-light: #f3bc7624;
   --hills-opacity: 0.06;
-  --bg-paper: #212926;
-  --bg-elevated: #28322e;
+  --bg-paper: #242b29;
+  --bg-elevated: #303835;
   --bg-subtle: #2b3531;
   --bg-hover: #33403b;
 
@@ -90,15 +97,26 @@
   --ochre-soft: #3a2d24;
   --ochre-border: #6b4e3c;
 
-  --border-subtle: #313d38;
+  --border-subtle: #3b443e;
   --border-strong: #43524c;
 
   --mark-favorite-bg: #2a4039;
   --mark-unclear-line: #cf946d;
   --mark-share-border: #6ba89b;
+}
 
-  --shadow-soft: 0 2px 12px rgba(0, 0, 0, 0.28);
-  --shadow-popover: 0 12px 34px rgba(0, 0, 0, 0.45);
+:root, [data-theme] {
+  /* 小块静态纸纤维，仅作背景平铺，字形和插图不经过滤镜。 */
+  --fiber: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='164' height='164'%3E%3Cfilter id='p' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.43 .78' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .38 0 0 0 0 .31 0 0 0 0 .2 .076 0 0 0 -.025'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23p)' d='M0 0h164v164H0z'/%3E%3C/svg%3E");
+  --paper-grain: var(--fiber), radial-gradient(ellipse at 28% 0%, var(--paper-light), transparent 76%);
+  --hairline: color-mix(in srgb, var(--text-secondary) 19%, transparent);
+  --edge-light: inset 0 1px var(--glint);
+  --contact: 0 1px 2px color-mix(in srgb, var(--shadow-ink) 13%, transparent);
+  --shadow-soft: var(--edge-light), var(--contact), 0 6px 22px color-mix(in srgb, var(--shadow-ink) 6%, transparent);
+  --shadow-popover: var(--edge-light), 0 2px 5px color-mix(in srgb, var(--shadow-ink) 12%, transparent),
+    0 14px 36px color-mix(in srgb, var(--shadow-ink) 18%, transparent);
+  --well: inset 0 2px 4px color-mix(in srgb, var(--shadow-ink) 7%, transparent), 0 1px var(--glint);
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 :root {

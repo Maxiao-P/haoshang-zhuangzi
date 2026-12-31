@@ -1,3 +1,4 @@
+import { PaperSelect } from '../../components/PaperSelect';
 import { useState } from 'react';
 import { PenLine, Plus, BookOpen, Trash2, ShoppingBasket } from 'lucide-react';
 import { B, useNav, formatNoteSource, noteTypes, useLoad, toast, fail } from '../../lib/ui';
@@ -44,19 +45,12 @@ export function NotesView({ id }: { id?: string }) {
           onChange={(e) => set(e.target.value)}
         />
         {books && books.length > 1 && (
-          <select
-            className="select"
+          <PaperSelect
             aria-label="按典籍筛选手记"
             value={bookId}
-            onChange={(e) => setBook(e.target.value)}
-          >
-            <option value="">全部典籍</option>
-            {books.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.title}
-              </option>
-            ))}
-          </select>
+            onChange={setBook}
+            options={[{ value: '', label: '全部典籍' }, ...books.map(b => ({ value: b.id, label: b.title }))]}
+          />
         )}
         <nav>
           {Object.entries(categories).map(([k, v]) => (

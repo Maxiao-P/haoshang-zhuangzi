@@ -1,3 +1,4 @@
+import { PaperSelect } from '../../components/PaperSelect';
 import { ArchiveLessonModal } from './ArchiveLessonModal';
 import { activeLessons, useLessonChanges } from './useLessonChanges';
 import { useState } from 'react';
@@ -275,12 +276,16 @@ export function LectureHallView({ route }: { route?: Route }) {
               <input className="input" name="title" required placeholder="课件标题" />
             </label>
             <input className="input" type="date" name="date" aria-label="开课日期" />
-            <select aria-label="课件模板" className="select" name="template">
-              <option value="blank">空白课件</option>
-              <option value="fable">读寓言</option>
-              <option value="quote">读金句</option>
-              <option value="life_topic">生活话题</option>
-            </select>
+            <PaperSelect
+              aria-label="课件模板"
+              name="template"
+              options={[
+                { value: 'blank', label: '空白课件' },
+                { value: 'fable', label: '读寓言' },
+                { value: 'quote', label: '读金句' },
+                { value: 'life_topic', label: '生活话题' },
+              ]}
+            />
             {data?.next && (
               <label className="wash">
                 <input type="checkbox" name="plan" />
@@ -393,19 +398,12 @@ function External({ file, deck, done }: { file?: File; deck?: ExternalDeck; done
       </label>
       <label>
         关联篇目
-        <select
-          key={String(!!chapters.data)}
-          className="select"
+        <PaperSelect
+          aria-label="关联篇目"
           name="chapter"
           defaultValue={deck?.chapter_id ?? ''}
-        >
-          <option value="">不关联</option>
-          {chapters.data?.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.title}
-            </option>
-          ))}
-        </select>
+          options={[{ value: '', label: '不关联' }, ...(chapters.data ?? []).map(c => ({ value: c.id, label: c.title }))]}
+        />
       </label>
       <textarea
         name="summary"

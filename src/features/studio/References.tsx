@@ -1,3 +1,4 @@
+import { PaperSelect } from '../../components/PaperSelect';
 import { useState } from 'react';
 import { BookOpen, Plus, Save, Columns2 } from 'lucide-react';
 import { B, toast, useTask } from '../../lib/ui';
@@ -135,21 +136,14 @@ export function References({
               )}
             </div>
             {compare && entries.length > 2 && (
-              <select
-                className="select"
+              <PaperSelect
                 aria-label="第二条参考"
-                value={second === active ? (active + 1) % entries.length : second}
-                onChange={(e) => pair(Number(e.target.value))}
-              >
-                {entries.map(
-                  (r, i) =>
-                    i !== active && (
-                      <option value={i} key={r.id}>
-                        {r.book_title}
-                      </option>
-                    ),
+                value={String(second === active ? (active + 1) % entries.length : second)}
+                onChange={(value) => pair(Number(value))}
+                options={entries.flatMap((r, i) =>
+                  i === active ? [] : [{ value: String(i), label: r.book_title }],
                 )}
-              </select>
+              />
             )}
             {(compare
               ? [
@@ -223,19 +217,12 @@ export function References({
                   });
                 }}
               >
-                <select
+                <PaperSelect
                   aria-label="选择书目"
-                  className="select"
                   value={source}
-                  onChange={(e) => select(e.target.value)}
-                >
-                  <option value="">新建书目</option>
-                  {sources.map((s) => (
-                    <option value={s.id} key={s.id}>
-                      {s.book_title}
-                    </option>
-                  ))}
-                </select>
+                  onChange={select}
+                  options={[{ value: '', label: '新建书目' }, ...sources.map(s => ({ value: s.id, label: s.book_title }))]}
+                />
                 {!source && (
                   <>
                     <input

@@ -1,3 +1,4 @@
+import { PaperSelect } from '../../components/PaperSelect';
 import { ArchiveLessonModal } from './ArchiveLessonModal';
 import { useRef, useEffect, useState } from 'react';
 import {
@@ -300,18 +301,13 @@ function Editor({ detail }: { detail: LessonDetail }) {
           <div className="format row">
             {b &&
               (['layout', 'bg_theme'] as const).map((key, i) => (
-                <select
+                <PaperSelect
                   key={key}
                   aria-label={['版式', '背景'][i]}
                   value={b[key]}
-                  onChange={(e) => change({ [key]: e.target.value })}
-                >
-                  {Object.entries([layouts, themes][i]).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(value) => change({ [key]: value })}
+                  options={Object.entries([layouts, themes][i]).map(([value, label]) => ({ value, label }))}
+                />
               ))}
             <B onClick={() => expand(!core)}>本课核心一句话 {core ? '−' : '＋'}</B>
             {!drawer && b && (
