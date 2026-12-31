@@ -1,14 +1,31 @@
-import { useRef } from 'react';
-import { Copy, ImageDown, Printer } from 'lucide-react';
+import { useState, useRef } from 'react';
+import { Copy, FolderOpen, ImageDown, Printer } from 'lucide-react';
 import { Modal, useLoad, B, toast, useTask } from '../../lib/ui';
 import {
   blockTypeLabel,
   formatWeChatHandoutText,
   exportHandoutLongImage,
 } from '../../lib/handoutExport';
-import { getAuditedHandout } from '../../lib/tauriApi';
+import { callCommand, getAuditedHandout } from '../../lib/tauriApi';
 import type { AuditedPublicLesson, LessonDetail } from '../../types/contracts';
 import { InkFishEmblem } from '../../components/InkFishEmblem';
+export function SavedExport({ path }: { path: string }) {
+  const { run, busy } = useTask();
+  return (
+    <div className="saved-export row between">
+      <span role="status">已保存至 {path}</span>
+      <B
+        kind="soft"
+        icon={FolderOpen}
+        disabled={busy}
+        onClick={() => run(() => callCommand('open_folder_in_explorer', { path }))}
+      >
+        打开所在文件夹
+      </B>
+    </div>
+  );
+}
+
 function readableFragment(fragment: string) {
   const labels: Record<string, string> = {
     content: '正文',
@@ -31,8 +48,8 @@ export function AuditNotice({ report }: { report: AuditedPublicLesson }) {
           <strong>有些内容不适合公开，请用自己的大白话改写后再导出。</strong>
           {report.blocked_matches.map((m, i) => (
             <p key={i}>
-              {m.block_index ? '第 ' + m.block_index + ' 页' : '课程标题或目标'} · {m.title} · {m.source}
-              　{readableFragment(m.fragment)}
+              {m.block_index ? '第 ' + m.block_index + ' 页' : '课程标题或目标'} · {m.title} ·{' '}
+              {m.source}　{readableFragment(m.fragment)}
             </p>
           ))}
         </div>
@@ -40,7 +57,11 @@ export function AuditNotice({ report }: { report: AuditedPublicLesson }) {
     </>
   );
 }
-export function HandoutPreviewModal({ lesson: original, close }: LessonDetail & { close: () => void }) {
+export function HandoutPreviewModal({
+  lesson: original,
+  close,
+}: LessonDetail & { close: () => void }) {
+  const [path, saved] = useState('');
   const ref = useRef<HTMLElement>(null),
     { data, pending } = useLoad(() => getAuditedHandout(original.id), [original.id]),
     { run, busy } = useTask();
@@ -50,14 +71,18 @@ export function HandoutPreviewModal({ lesson: original, close }: LessonDetail & 
         {pending}
       </Modal>
     );
-  const lesson = { title: data.title, lesson_date: data.share_date, core_takeaway: data.goal };
+  const lesson = {
+    title: data.title,
+    lesson_date: data.share_date,
+    core_takeaway: data.goal,
+  };
   const pub = data.blocks,
     blocked = data.blocked_matches.length > 0,
     disabled = busy || blocked;
   return (
     <Modal title="学员讲义" close={close}>
       <AuditNotice report={data} />
-      <div className="row">
+      <div className="row handout-actions">
         <B
           icon={Copy}
           kind="primary"
@@ -76,18 +101,35 @@ export function HandoutPreviewModal({ lesson: original, close }: LessonDetail & 
           kind="secondary"
           disabled={disabled}
           onClick={() =>
-            run(() => exportHandoutLongImage(ref.current!, '濠上-' + lesson.lesson_date + '.png'))
+            run(async () => {
+              saved(
+                await exportHandoutLongImage(
+                  ref.current!,
+                  '濠上-' + lesson.lesson_date + '.png',
+                  original.id,
+                ),
+              );
+            })
           }
         >
-          保存宣纸风微信长图（PNG）
+          保存微信长图（PNG）
         </B>
         <B disabled={disabled} icon={Printer} kind="secondary" onClick={() => window.print()}>
           打印 / 导出 A4 PDF
         </B>
+        {path && <SavedExport path={path} />}
       </div>
       {!blocked && (
+        <details className="wechat-copy">
+          <summary>预览微信群文字</summary>
+          <p className="prose">{formatWeChatHandoutText(lesson, pub)}</p>
+        </details>
+      )}
+      {!blocked && (
         <article className="handout-print-root stack pad" data-theme="moon_white" ref={ref}>
-          <div>濠上 · 庄子分享讲义　{lesson.lesson_date}</div>
+          <header className="row between">
+            濠上 · 庄子分享讲义<time>{lesson.lesson_date}</time>
+          </header>
           <h1>{lesson.title}</h1>
           {lesson.core_takeaway && <p className="wash prose">今日核心　{lesson.core_takeaway}</p>}
           {pub.map((b) => (

@@ -39,7 +39,7 @@ export function AgentPanel() {
       <div className="row between">
         <h3>外部 AI 帮我备课</h3>
         <B
-          kind={s.running ? 'secondary' : 'primary'}
+          className="ink-switch"
           role="switch"
           aria-checked={s.running}
           disabled={busy}
@@ -48,25 +48,27 @@ export function AgentPanel() {
           {s.running ? '关闭' : '开启'}本地外部 AI 协作
         </B>
       </div>
-      <div className="wash">
+      <div className="wash agent-address">
         <strong className="agent-status" data-on={s.running}>
           {s.running ? '已开启 · ' + s.base_url : '已关闭'}
         </strong>
+        {s.running && s.token && <small>临时令牌 · 已隐藏</small>}
         <p>仅限这台电脑连接。重启软件后自动关闭，保护隐私。</p>
         {!isTauriRuntime() && <small>浏览器预览只模拟连接，未开启真实服务。</small>}
       </div>
       <strong>由你决定 AI 能看什么、能做什么</strong>
       <div className="agent-scopes">
         {(Object.keys(labels) as (keyof AgentBridgeScopes)[]).map((key) => (
-          <label key={key}>
-            <input
-              disabled={busy}
-              type="checkbox"
-              checked={s.scopes[key]}
-              onChange={(e) => configure(s.running, { ...s.scopes, [key]: e.target.checked })}
-            />
+          <B
+            key={key}
+            className="ink-switch"
+            role="switch"
+            disabled={busy}
+            aria-checked={s.scopes[key]}
+            onClick={() => configure(s.running, { ...s.scopes, [key]: !s.scopes[key] })}
+          >
             {labels[key]}
-          </label>
+          </B>
         ))}
       </div>
       <p className="wash accent">
@@ -136,10 +138,11 @@ export function AgentPanel() {
           .slice(-10)
           .reverse()
           .map((log, i) => (
-            <p key={i}>
-              <small>
-                {new Date(log.timestamp).toLocaleString()} · {log.summary || log.method + ' ' + log.path}{' '}
-                · {log.status < 300 ? '成功' : '未完成'}（{log.status}）
+            <p key={i} className="agent-record">
+              <time>{new Date(log.timestamp).toLocaleString()}</time>
+              <span>{log.summary || log.method + ' ' + log.path}</span>
+              <small className={log.status < 300 ? 'accent' : 'ochre'}>
+                {log.status < 300 ? '成功' : '未完成'}（{log.status}）
               </small>
             </p>
           ))}

@@ -6,7 +6,11 @@ import { ART } from '../../assets/art/manifest';
 import { SlideRenderer } from './SlideRenderer';
 export function Projection({ state }: { state?: LivePresentationState }) {
   const current = state?.visible_blocks[state.current_index];
-  const show = state && !state.is_masked && current && isPublicBlock(current) &&
+  const show =
+    state &&
+    !state.is_masked &&
+    current &&
+    isPublicBlock(current) &&
     (!state.compact_20min || current.priority === 'must');
   return (
     <div className="projection">
@@ -24,7 +28,9 @@ export function Projection({ state }: { state?: LivePresentationState }) {
         style={{ backgroundImage: 'url(' + ART.waitingBoat + ')' }}
       >
         <h1>{state?.lesson_title || '庄子'}</h1>
-        <p>濠上 · 静候开讲</p>
+        <p>
+          <i className="seal">濠上</i>静候开讲
+        </p>
       </div>
     </div>
   );

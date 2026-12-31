@@ -1,3 +1,4 @@
+import { Archive } from 'lucide-react';
 import { B, Modal, useTask, toast } from '../../lib/ui';
 import { archiveLessonWithReflection } from '../../lib/tauriApi';
 import type { Lesson } from '../../types/contracts';
@@ -20,12 +21,17 @@ export function ArchiveLessonModal({
         if (!busy) close();
       }}
     >
-      <strong>
-        《{lesson.title}》　{lesson.lesson_date} · {count} 页
-      </strong>
-      <p>归档后会保存为只读往期课件，存入下方往期课件库，方便随时复盘或复制再备。</p>
+      <header className="lesson-inscription">
+        <i className="seal">课毕</i>
+        <div>
+          <h3>{lesson.title}</h3>
+          <small className="quiet">
+            {lesson.lesson_date} · {count} 页
+          </small>
+        </div>
+      </header>
       <form
-        className="stack"
+        className="stack reflection-sheet"
         inert={busy}
         onSubmit={(e) => {
           e.preventDefault();
@@ -46,23 +52,36 @@ export function ArchiveLessonModal({
         <h3>
           课后三句话 <small className="quiet">（选填）</small>
         </h3>
-        {['本次大家最有共鸣的', '还要再讲透的', '下次想接着讲的'].map((label, i) => (
-          <label key={label}>
-            {label}
-            <input
-              className="input"
-              name={['resonance', 'unclear', 'nextPlan'][i]}
-              defaultValue={
-                [lesson.reflection_resonance, lesson.reflection_unclear, lesson.reflection_next][i]
-              }
-            />
-          </label>
-        ))}
-        <div className="row">
-          <B kind="primary" type="submit" disabled={busy}>
-            确认归档
-          </B>
-          <B onClick={close}>再想想</B>
+        <div className="note-leaves">
+          {['本次大家最有共鸣的', '还要再讲透的', '下次想接着讲的'].map((label, i) => (
+            <label key={label}>
+              <span aria-hidden="true">{['共鸣', '存疑', '续讲'][i]}</span>
+              {label}
+              <textarea
+                aria-label={label}
+                rows={4}
+                name={['resonance', 'unclear', 'nextPlan'][i]}
+                defaultValue={
+                  [lesson.reflection_resonance, lesson.reflection_unclear, lesson.reflection_next][
+                    i
+                  ]
+                }
+              />
+            </label>
+          ))}
+        </div>
+        <div className="row between">
+          <p className="quiet">
+            收入往期课件库后，原稿只读、不可删除。
+            <br />
+            随时可以复盘，或复制一份重新备课。
+          </p>
+          <div className="row">
+            <B onClick={close}>再想想</B>
+            <B icon={Archive} kind="primary" type="submit" disabled={busy}>
+              确认归档
+            </B>
+          </div>
         </div>
       </form>
     </Modal>

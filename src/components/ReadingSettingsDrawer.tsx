@@ -1,49 +1,69 @@
+import { Check } from 'lucide-react';
 import { useSettingsStore } from '../stores/useSettingsStore';
 import { B, Modal, fail } from '../lib/ui';
+
 const options = [
-  ['font_size', '字号', { small: '小', standard: '标准', large: '大', xlarge: '特大' }],
-  ['font_family', '字体', { serif: '宋体', sans: '黑体' }],
-  ['theme', '纸张', { moon_white: '月白·秋水', warm_paper: '暖纸·南华', night_ink: '夜读·松烟' }],
+  ['theme', '纸色', { warm_paper: '宣纸日间', moon_white: '月白护眼', night_ink: '墨夜' }],
+  ['font_family', '字形', { serif: '宋体', sans: '黑体' }],
+  ['font_size', '字号', { small: '小', standard: '适中', large: '偏大', xlarge: '特大' }],
   ['line_height', '行距', { standard: '标准', relaxed: '宽松' }],
 ] as const;
+
 export function ReadingSettingsDrawer({ close }: { close: () => void }) {
   const { settings: s, updateSettings: update } = useSettingsStore();
   return (
     <Modal drawer title="阅读设置" close={close}>
-      <p className="zhuangzi-original">子非鱼，安知鱼之乐？</p>
+      <div className="reading-sample">
+        <p className="zhuangzi-original">
+          {s.traditional ? '北冥有魚，其名為' : '北冥有鱼，其名为'}
+          <ruby>
+            {s.traditional ? '鯤' : '鲲'}
+            {s.show_ruby && <rt>kūn</rt>}
+          </ruby>
+          。
+        </p>
+      </div>
       {options.map(([k, label, values]) => (
-        <section key={k}>
-          <h3>{label}</h3>
-          <div className="row">
+        <fieldset key={k} className="specimens">
+          <legend>{label}</legend>
+          <div className={'samples ' + k}>
             {Object.entries(values).map(([v, t]) => (
               <B
                 key={v}
-                kind={s[k] === v ? 'soft' : 'secondary'}
+                aria-label={t}
+                data-theme={k === 'theme' ? v : undefined}
+                data-font-family={k === 'font_family' ? v : undefined}
                 aria-pressed={s[k] === v}
                 onClick={() => update({ [k]: v }).catch(fail)}
               >
+                {k === 'theme' && (
+                  <>
+                    <span>秋水</span>
+                    {s[k] === v && <Check aria-hidden size={17} />}
+                  </>
+                )}
+                {k === 'font_family' && <span>文</span>}
                 {t}
               </B>
             ))}
           </div>
-        </section>
+        </fieldset>
       ))}
-      <label>
-        <input
-          type="checkbox"
-          checked={s.show_ruby}
-          onChange={(e) => update({ show_ruby: e.target.checked }).catch(fail)}
-        />
-        生僻字轻注音
-      </label>
-      <div className="row">
-        {['简体', '繁体'].map((t, i) => (
+      <div className="reading-toggles">
+        {(
+          [
+            ['show_ruby', '生僻字轻注音'],
+            ['traditional', '显示繁体字'],
+          ] as const
+        ).map(([k, label]) => (
           <B
-            key={t}
-            kind={s.traditional === !!i ? 'soft' : 'secondary'}
-            onClick={() => update({ traditional: !!i }).catch(fail)}
+            key={k}
+            className="ink-switch"
+            role="switch"
+            aria-checked={s[k]}
+            onClick={() => update({ [k]: !s[k] }).catch(fail)}
           >
-            {t}
+            {label}
           </B>
         ))}
       </div>

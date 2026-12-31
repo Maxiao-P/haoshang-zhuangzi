@@ -1,3 +1,4 @@
+import { callCommand, isTauriRuntime } from './tauriApi';
 import { toPng } from 'html-to-image';
 import type { Lesson, LinkedBlock, PublicBlock } from '../types/contracts';
 
@@ -93,16 +94,30 @@ export function formatWeChatHandoutText(
   return lines.join('\n').trim();
 }
 
-export async function exportHandoutLongImage(element: HTMLElement, filename: string): Promise<void> {
+export async function exportHandoutLongImage(
+  element: HTMLElement,
+  filename: string,
+  lessonId: string,
+): Promise<string> {
   const dataUrl = await toPng(element, {
     pixelRatio: 2,
     backgroundColor: '#FBFAF6',
     cacheBust: true,
   });
+  if (isTauriRuntime()) {
+    return callCommand('save_exported_file', {
+      lessonId,
+      compact20min: false,
+      subdir: '濠上课件',
+      filename,
+      bytesBase64: dataUrl.split(',')[1],
+    });
+  }
   const a = document.createElement('a');
   a.href = dataUrl;
   a.download = filename.endsWith('.png') ? filename : `${filename}.png`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
+  return '';
 }

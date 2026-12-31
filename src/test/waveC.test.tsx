@@ -42,14 +42,25 @@ it('随手记关闭、遮罩、Esc 都先确认，收起后恢复，保存后清
 });
 it('开启本地协作、即时授权、复制本次令牌、轮换与导出说明', async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
-  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText },
+  });
   invoke.mockImplementation(async (cmd, args) =>
     cmd === 'export_agent_skill_file' ? { path: '文档/SKILL.md' } : previewCommand(cmd, args),
   );
   render(<SettingsModal close={() => {}} />);
-  fireEvent.click(await screen.findByRole('switch'));
-  const permission = await screen.findByLabelText('我写的白话解读');
-  await waitFor(() => expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'true'));
+  fireEvent.click(screen.getByRole('button', { name: '外部 Agent 协作' }));
+  const master = await screen.findByRole('switch', {
+    name: /本地外部 AI 协作/,
+  });
+  expect(master).toHaveAttribute('aria-checked', 'false');
+  expect(screen.getAllByRole('switch')).toHaveLength(7);
+  fireEvent.click(master);
+  const permission = await screen.findByRole('switch', {
+    name: '我写的白话解读',
+  });
+  await waitFor(() => expect(master).toHaveAttribute('aria-checked', 'true'));
   expect(permission).not.toBeChecked();
   fireEvent.click(permission);
   await waitFor(() => expect(permission).toBeChecked());
@@ -57,13 +68,17 @@ it('开启本地协作、即时授权、复制本次令牌、轮换与导出说�
     'configure_agent_bridge',
     expect.objectContaining({
       enabled: true,
-      scopes: expect.objectContaining({ read_my_interpretations: true, read_my_notes: false }),
+      scopes: expect.objectContaining({
+        read_my_interpretations: true,
+        read_my_notes: false,
+      }),
     }),
   );
   const copy = screen.getByText(/一键复制 Agent/);
   fireEvent.click(copy);
   await waitFor(() => expect(copy).toBeEnabled());
   const prompt = writeText.mock.calls[0][0];
+  expect(document.body.textContent).not.toContain('preview-');
   for (const part of [
     'http://127.0.0.1:17432',
     'Bearer preview-',
@@ -79,8 +94,8 @@ it('开启本地协作、即时授权、复制本次令牌、轮换与导出说�
   expect(writeText.mock.calls[1][0]).not.toEqual(prompt);
   fireEvent.click(screen.getByText(/导出通用/));
   expect(await screen.findByText('文档/SKILL.md')).toBeVisible();
-  fireEvent.click(screen.getByRole('switch'));
-  await waitFor(() => expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false'));
+  fireEvent.click(master);
+  await waitFor(() => expect(master).toHaveAttribute('aria-checked', 'false'));
   expect(copy).toBeDisabled();
 });
 it('更新等待所有写入，失败阻止重启，注销后可重试', async () => {

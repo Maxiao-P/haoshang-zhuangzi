@@ -1,4 +1,4 @@
-import { AuditNotice } from './HandoutPreviewModal';
+import { SavedExport, AuditNotice } from './HandoutPreviewModal';
 import { useState } from 'react';
 import { B, useLoad, Modal, useTask, toast } from '../../lib/ui';
 import { callCommand, getAuditedHandout, isTauriRuntime } from '../../lib/tauriApi';
@@ -11,20 +11,32 @@ export function ExportDialog({ detail, close }: { detail: LessonDetail; close: (
   const { data, pending } = useLoad(() => getAuditedHandout(detail.lesson.id));
   return (
     <Modal title="导出 PPTX" close={close}>
+      {data && !data.blocked_matches.length && (
+        <header className="lesson-inscription">
+          <i className="seal">{personal ? '自用' : '公开'}</i>
+          <div>
+            <h3>{data.title}</h3>
+            <small>
+              {data.share_date} · {data.blocks.length} 页
+            </small>
+          </div>
+        </header>
+      )}
       <p>公开版只包含学员画面。留到下次的页面和私人提醒始终不导出。</p>
       {data ? <AuditNotice report={data} /> : pending}
-      <label>
-        <input
-          type="checkbox"
-          checked={personal}
-          disabled={busy}
-          onChange={(e) => {
-            set(e.target.checked);
-            saved('');
-          }}
-        />
+      <B
+        className="ink-switch"
+        role="switch"
+        aria-checked={personal}
+        disabled={busy}
+        onClick={() => {
+          set(!personal);
+          saved('');
+        }}
+      >
         导出含讲师备注的自用版
-      </label>
+      </B>
+      {personal && <small className="ochre">含讲师备注，请勿转发给学员。</small>}
       <B
         kind="primary"
         disabled={busy || !data || !!data.blocked_matches.length}
@@ -34,7 +46,10 @@ export function ExportDialog({ detail, close }: { detail: LessonDetail; close: (
             const notes = personal
               ? new Map(detail.blocks.map((b) => [b.id, b.speaker_notes]))
               : undefined;
-            const pages = data.blocks.map((b) => ({ ...b, speaker_notes: notes?.get(b.id) }));
+            const pages = data.blocks.map((b) => ({
+              ...b,
+              speaker_notes: notes?.get(b.id),
+            }));
             const result = await exportLessonToPptx(
               {
                 ...detail.lesson,
@@ -56,7 +71,7 @@ export function ExportDialog({ detail, close }: { detail: LessonDetail; close: (
       </B>
       {path && (
         <>
-          <p>{path}</p>
+          <SavedExport path={path} />
           <B onClick={() => run(() => callCommand('open_file_in_default_app', { path }))}>
             用 PowerPoint 打开
           </B>
