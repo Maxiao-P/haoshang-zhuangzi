@@ -20,10 +20,11 @@ function Timer() {
   }, [since]);
   const seconds = Math.floor((elapsed + (since ? now - since : 0)) / 1000);
   return (
-    <div className="row">
+    <div className="row tempo">
       <strong>
         {[Math.floor(seconds / 60), seconds % 60].map((n) => String(n).padStart(2, '0')).join(':')}
       </strong>
+      {seconds >= 900 && <span>{seconds >= 1200 ? '已满 20 分钟' : '临近尾声'}</span>}
       <B
         onClick={() => {
           if (since) {
@@ -128,6 +129,25 @@ function Stage({ lesson, blocks }: LessonDetail) {
     }
   });
   const [exit, ask] = useState<'leave' | 'archive'>();
+  const [help, showHelp] = useState(false);
+  const canCompact = blocks.some((b) => b.priority === 'must');
+  function setCompact(enabled: boolean) {
+    if (!canCompact) return;
+    const filtered = blocks.filter(
+      (b) => b.priority !== 'next_time' && (!enabled || b.priority === 'must'),
+    );
+    const anchor = blocks.findIndex((b) => b.id === current?.id);
+    const retained = new Set(filtered.map((b) => b.id));
+    const target =
+      blocks.slice(Math.max(0, anchor)).find((b) => retained.has(b.id)) ?? filtered.at(-1);
+    set(
+      Math.max(
+        0,
+        filtered.findIndex((b) => b.id === target?.id),
+      ),
+    );
+    short(enabled);
+  }
   const viewed = useRef(false);
   function leave() {
     if (viewed.current && lesson.status !== 'completed') ask('leave');
@@ -154,11 +174,25 @@ function Stage({ lesson, blocks }: LessonDetail) {
           e.key === ' ')
       )
         return;
+      if (e.key === '?' || e.key === '？') {
+        e.preventDefault();
+        if (!e.repeat) showHelp((v) => !v);
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (!e.repeat && !help) leave();
+        showHelp(false);
+        return;
+      }
+      if (['b', 'c', 'arrowleft', 'arrowright', ' '].includes(e.key.toLowerCase())) showHelp(false);
+      if (e.key.toLowerCase() === 'c' && !e.repeat) {
+        e.preventDefault();
+        setCompact(!compact);
+      }
       if (e.key.toLowerCase() === 'b' && !e.repeat) {
         e.preventDefault();
         hide((v) => !v);
       }
-      if (e.key === 'Escape') leave();
       if (['ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
         e.preventDefault();
         move(e.key === 'ArrowLeft' ? -1 : 1);
@@ -166,9 +200,21 @@ function Stage({ lesson, blocks }: LessonDetail) {
     }
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [track, index, exit]);
+  }, [track, index, exit, help, compact]);
   return (
-    <div className="workspace">
+    <div
+      className="workspace presenter"
+      onClick={(e) => {
+        showHelp(false);
+        // Pointer clicks should leave Space available for the next slide.
+        if (
+          e.detail &&
+          (document.activeElement instanceof HTMLButtonElement ||
+            document.activeElement instanceof HTMLInputElement)
+        )
+          document.activeElement.blur();
+      }}
+    >
       <header className="toolbar">
         <B kind="secondary" className="return-button" icon={ArrowLeft} onClick={leave}>
           返回课件讲堂
@@ -197,35 +243,31 @@ function Stage({ lesson, blocks }: LessonDetail) {
           <input
             type="checkbox"
             aria-label="只讲 20 分钟精简版"
-            disabled={!blocks.some((b) => b.priority === 'must')}
+            disabled={!canCompact}
             checked={compact}
-            onChange={(e) => {
-              const enabled = e.target.checked;
-              const filtered = blocks.filter(
-                (b) => b.priority !== 'next_time' && (!enabled || b.priority === 'must'),
-              );
-              const anchor = blocks.findIndex((b) => b.id === current?.id);
-              const retained = new Set(filtered.map((b) => b.id));
-              const target =
-                blocks.slice(Math.max(0, anchor)).find((b) => retained.has(b.id)) ??
-                filtered.at(-1);
-              set(
-                Math.max(
-                  0,
-                  filtered.findIndex((b) => b.id === target?.id),
-                ),
-              );
-              short(enabled);
-            }}
+            onChange={(e) => setCompact(e.target.checked)}
           />
           只讲 20 分钟精简版
-          <small aria-hidden="true">（只看必讲内容）</small>
         </label>
         <label>
           <input type="checkbox" checked={show_ruby} onChange={(e) => setRuby(e.target.checked)} />
           注音
         </label>
-        <Timer />
+        <div className="key-help">
+          <B
+            aria-label="演播快捷键"
+            aria-expanded={help}
+            aria-controls={help ? 'shortcut-sheet' : undefined}
+            title="演播快捷键（?）"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (e.detail) e.currentTarget.blur();
+              showHelp(!help);
+            }}
+          >
+            ?
+          </B>
+        </div>
       </header>
       <div className="guide">
         {error
@@ -236,6 +278,7 @@ function Stage({ lesson, blocks }: LessonDetail) {
         <section className="stack">
           <div className="row between">
             <h2>学员画面</h2>
+            <Timer />
             <div className="row">
               <B disabled={!index} onClick={() => move(-1)}>
                 上一页
@@ -249,11 +292,30 @@ function Stage({ lesson, blocks }: LessonDetail) {
           <Projection state={state} />
         </section>
         <aside className="stack">
-          <h3>下一页</h3>
+          <h3>下一页预览</h3>
           {next ? (
             <SlideRenderer pageIndex={index} block={next} showRuby={show_ruby} />
           ) : (
             <p>本课结束</p>
+          )}
+          {help && (
+            <section id="shortcut-sheet" className="shortcut-sheet" aria-label="演播快捷键速查">
+              <h3>演播快捷键</h3>
+              <div>
+                <kbd>←</kbd>
+                <kbd>→</kbd>
+                <kbd>空格</kbd>翻页
+              </div>
+              <div>
+                <kbd>B</kbd>暂遮观众屏
+              </div>
+              <div>
+                <kbd>C</kbd>只看必讲内容
+              </div>
+              <div>
+                <kbd>Esc</kbd>关闭速查卡 / 退出演播
+              </div>
+            </section>
           )}
         </aside>
         <div className="memo">
@@ -268,7 +330,6 @@ function Stage({ lesson, blocks }: LessonDetail) {
               </p>
             </>
           )}
-          <small className="quiet">←/→ 翻页 · B 遮屏</small>
           <p className="prose">{current?.speaker_notes || '本页没有备注'}</p>
         </div>
       </div>

@@ -492,6 +492,11 @@ export function previewCommand(
       changed(d);
       return { ...b };
     }
+    case 'delete_lesson': {
+      const draft = get(args.id, true);
+      library.splice(library.indexOf(draft), 1);
+      return null;
+    }
     case 'delete_lesson_block': {
       const d = get(library.find((d) => d.blocks.some((b) => b.id === args.id))?.lesson.id, true);
       d.blocks = d.blocks.filter((b) => b.id !== args.id);

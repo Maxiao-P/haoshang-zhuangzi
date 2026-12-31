@@ -82,7 +82,11 @@ it('翻到私人提醒时维持上一张公开画面，精简、主题与注音�
     })),
   );
   await waitFor(() =>
-    expect(events()[4]).toMatchObject({ theme: 'night_ink', show_ruby: false, compact_20min: true }),
+    expect(events()[4]).toMatchObject({
+      theme: 'night_ink',
+      show_ruby: false,
+      compact_20min: true,
+    }),
   );
   expect(JSON.stringify(events())).not.toMatch(/个人提醒|喝水|下周再说|关联隐私/);
 });
@@ -95,9 +99,15 @@ it('模板生活案例默认私密，课后计划以私人提醒加入，旧课�
         : null,
   );
   await createLesson({ template: 'life_topic', title: '新课' }, '私人计划', detail);
-  const inputs = invoke.mock.calls.filter((c) => c[0] === 'upsert_lesson_block').map((c) => c[1].input);
+  const inputs = invoke.mock.calls
+    .filter((c) => c[0] === 'upsert_lesson_block')
+    .map((c) => c[1].input);
   expect(inputs).toHaveLength(3);
-  expect(inputs[0]).toMatchObject({ lesson_id: 'new', block_type: 'life_case', show_in_handout: false });
+  expect(inputs[0]).toMatchObject({
+    lesson_id: 'new',
+    block_type: 'life_case',
+    show_in_handout: false,
+  });
   expect(inputs[1]).toMatchObject({
     lesson_id: 'new',
     id: undefined,
@@ -256,7 +266,9 @@ it('从本周卡片带复盘归档、承接计划，外部草稿实时入列且�
     );
   });
   expect(await screen.findByText('AI 协作草稿')).toBeVisible();
-  expect(useToastStore.getState().items.at(-1)?.message).toBe('外部 AI 已为你准备好一份新课件《濠梁》');
+  expect(useToastStore.getState().items.at(-1)?.message).toBe(
+    '外部 AI 已为你准备好一份新课件《濠梁》',
+  );
   expect(invoke.mock.calls.some(([k]) => k === 'get_lesson_detail')).toBe(false);
 });
 it('精简模式保留当前页、跳至后续必讲页、末尾回落到最后必讲页，B 遮屏', async () => {
@@ -294,7 +306,9 @@ it('公开审核命中后禁用文字、长图与打印，不渲染原始讲义'
   invoke.mockResolvedValue({
     blocks: [],
     hidden_count: 2,
-    blocked_matches: [{ block_index: 3, title: '故事', source: '受限来源', fragment: '敏感片段已遮蔽' }],
+    blocked_matches: [
+      { block_index: 3, title: '故事', source: '受限来源', fragment: '敏感片段已遮蔽' },
+    ],
   });
   render(<HandoutPreviewModal {...detail} close={() => {}} />);
   expect(await screen.findByText(/第 3 页.*故事.*受限来源.*敏感片段/)).toBeVisible();
@@ -340,4 +354,163 @@ it('锁定页面、留到下次并将长文移入备注，立即落盘时保留�
       show_in_handout: false,
     }),
   });
+});
+
+it('跨书切章取原文、自己的白话和本书手记，保留对照版式与私人备注', async () => {
+  invoke.mockImplementation(async (cmd, args) => {
+    switch (cmd) {
+      case 'get_lesson_detail':
+        return { ...detail, blocks: [{ ...base, layout: 'compare', content: '庄子原句' }] };
+      case 'list_books':
+        return [
+          { id: 'zhuangzi', title: '庄子' },
+          { id: 'lunyu', title: '论语' },
+        ];
+      case 'list_chapters':
+        return args.bookId === 'lunyu'
+          ? [
+              { id: 'xue', title: '学而' },
+              { id: 'zheng', title: '为政' },
+            ]
+          : [{ id: 'zz', title: '逍遥游' }];
+      case 'get_chapter_detail':
+        return {
+          chapter: { title: args.chapterId },
+          passages: [
+            {
+              id: args.chapterId,
+              order_index: 1,
+              original: args.chapterId === 'zheng' ? '为政以德' : '另一篇原文',
+              interpretation: { content: '我写的白话' },
+              builtin_plain: '内置译文',
+              scholars: [{ text: '受限学者译文' }],
+            },
+          ],
+        };
+      case 'list_notes':
+        return args.filter.book_id === 'lunyu' ? [{ title: '心得', content: '论语手记' }] : [];
+      default:
+        return null;
+    }
+  });
+  const { container } = render(<SlideStudioView lessonId="l" />);
+  await screen.findByLabelText('正文');
+  if (!container.querySelector('.materials')) fireEvent.click(screen.getByText('选材'));
+  fireEvent.click(await screen.findByText('原文'));
+  const choose = async (name: string, value: string) => {
+    const selector = await screen.findByRole('combobox', { name });
+    await waitFor(() => expect(selector).toBeEnabled());
+    fireEvent.click(selector);
+    fireEvent.click(await screen.findByRole('option', { name: value }));
+  };
+  await choose('典籍', '论语');
+  await choose('篇目', '为政');
+  await screen.findByText('为政以德');
+  fireEvent.click(screen.getByText('放到幻灯片'));
+  expect(container.querySelector('.canvas .twins > div:last-child')).toHaveTextContent('为政以德');
+  fireEvent.click(screen.getByText('我的白话'));
+  await screen.findByText('我写的白话');
+  expect(container).not.toHaveTextContent(/受限学者译文|内置译文/);
+  fireEvent.click(screen.getByText('放到幻灯片'));
+  fireEvent.click(screen.getByText('手记'));
+  await screen.findByText('论语手记');
+  fireEvent.click(screen.getByText('放进讲师备注'));
+  await act(async () => {
+    await flushAllPendingSaves();
+  });
+  expect(invoke).toHaveBeenCalledWith('upsert_lesson_block', {
+    input: expect.objectContaining({
+      content: '庄子原句\n为政以德\n我写的白话',
+      layout: 'compare',
+      speaker_notes: '讲师私密\n论语手记',
+    }),
+  });
+  expect(
+    invoke.mock.calls.some(([cmd]) =>
+      ['update_app_settings', 'update_reading_position'].includes(cmd),
+    ),
+  ).toBe(false);
+});
+
+it('演播速查卡支持问号与按钮，Esc 先关卡片，C 与翻页立即收起', async () => {
+  render(<PresenterView lessonId="l" />);
+  const help = await screen.findByRole('button', { name: '演播快捷键' });
+  const key = (key: string) => fireEvent.keyDown(window, { key });
+  key('?');
+  expect(screen.getByText('暂遮观众屏')).toBeVisible();
+  key('?');
+  expect(help).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(help);
+  key('ArrowRight');
+  expect(screen.getByText('仅讲师自己可见')).toBeVisible();
+  expect(screen.queryByText('暂遮观众屏')).toBeNull();
+  key('?');
+  key('Escape');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(help).toHaveAttribute('aria-expanded', 'false');
+  key('?');
+  key('c');
+  expect(screen.getByLabelText('只讲 20 分钟精简版')).toBeChecked();
+  expect(help).toHaveAttribute('aria-expanded', 'false');
+  key('C');
+  expect(screen.getByLabelText('只讲 20 分钟精简版')).not.toBeChecked();
+});
+
+it('演播节奏在 15 和 20 分钟变更，暂停不累计，重置清除提示', async () => {
+  render(<PresenterView lessonId="l" />);
+  const start = await screen.findByText('开始计时');
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(start);
+    const advance = (ms: number) =>
+      act(() => {
+        vi.advanceTimersByTime(ms);
+      });
+    advance(899700);
+    expect(screen.queryByText('临近尾声')).toBeNull();
+    advance(300);
+    expect(screen.getByText('临近尾声')).toBeVisible();
+    fireEvent.click(screen.getByText('暂停'));
+    advance(300000);
+    expect(screen.getByText('15:00')).toBeVisible();
+    fireEvent.click(start);
+    advance(300000);
+    expect(screen.getByText('已满 20 分钟')).toBeVisible();
+    fireEvent.click(screen.getByText('重置'));
+    expect(screen.getByText('00:00')).toBeVisible();
+    expect(screen.queryByText('已满 20 分钟')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('删除入口仅对未归档草稿开放，必须确认', async () => {
+  invoke.mockImplementation(async (cmd) =>
+    cmd === 'list_lessons_with_preview'
+      ? [
+          detail.lesson,
+          { ...detail.lesson, id: 'frozen', title: '已结课', status: 'completed' },
+        ].map((l) => ({ ...l, cover_block: base, block_count: 1 }))
+      : [],
+  );
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+  try {
+    render(<LectureHallView />);
+    const remove = await screen.findByRole('button', { name: /删除草稿/ });
+    fireEvent.click(remove);
+    expect(invoke).not.toHaveBeenCalledWith('delete_lesson', expect.anything());
+    fireEvent.click(remove);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('delete_lesson', { id: 'l' }));
+  } finally {
+    confirm.mockRestore();
+  }
+});
+
+it('已完成课件从制作台直接进入时仍只读', async () => {
+  invoke.mockResolvedValue({ ...detail, lesson: { ...detail.lesson, status: 'completed' } });
+  render(<SlideStudioView lessonId="l" />);
+  expect(await screen.findByText(/本课已归档/)).toBeVisible();
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.queryByText('新建一页')).toBeNull();
+  expect(invoke).toHaveBeenCalledTimes(1);
 });

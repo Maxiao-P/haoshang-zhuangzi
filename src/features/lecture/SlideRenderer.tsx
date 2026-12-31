@@ -42,7 +42,8 @@ function Text({
   const value = block[field] || '';
   const special =
     field === 'content' &&
-    (block.layout === 'compare' || (block.layout === 'original' && ruby && !!block.ruby_items?.length));
+    (block.layout === 'compare' ||
+      (block.layout === 'original' && ruby && !!block.ruby_items?.length));
   const rich = special && !editing && !!value;
   useLayoutEffect(() => {
     const el = ref.current;
@@ -125,20 +126,26 @@ export function SlideRenderer({
     const el = body.current!;
     const fit = () => {
       if (!el.clientHeight) return;
-      let size = scale;
-      el.style.fontSize = size + 'cqw';
+      el.style.fontSize = scale + 'cqw';
       const overflow = () => {
         const bottom = el.getBoundingClientRect().bottom;
         return Array.from(el.children).some(
           (field) =>
-            getComputedStyle(field).position !== 'absolute' &&
-            field.getBoundingClientRect().bottom > bottom + 1,
+            field.getBoundingClientRect().bottom > bottom + 0.5 ||
+            field.scrollWidth > field.clientWidth + 1,
         );
       };
-      while (overflow() && size > 0.12) {
-        size *= 0.93;
-        el.style.fontSize = size + 'cqw';
+      if (!overflow()) return;
+      // Bound layout reads even on very long pages. Keep the largest fitting size.
+      let low = 0,
+        high = scale;
+      for (let i = 0; i < 8; i++) {
+        const mid = (low + high) / 2;
+        el.style.fontSize = mid + 'cqw';
+        if (overflow()) high = mid;
+        else low = mid;
       }
+      el.style.fontSize = Math.max(low, 0.04) + 'cqw';
     };
     fit();
     if (typeof ResizeObserver === 'undefined') return;
@@ -159,7 +166,7 @@ export function SlideRenderer({
       style={{ backgroundImage: 'url(' + slideBgArt(block.bg_theme) + ')' }}
     >
       <div className="imprint">
-        <i>濠</i> 庄 子 共 读
+        <i>濠</i> 经 典 共 读
       </div>
       <div ref={body} className="slide-body" style={{ fontSize: scale + 'cqw' }}>
         {(['title', 'subtitle', 'content'] as const).map((field) => (

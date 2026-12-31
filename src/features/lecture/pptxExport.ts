@@ -60,7 +60,7 @@ export async function exportLessonToPptx(
           margin: 0,
         });
     }
-    box('濠 上   ·   庄 子 共 读', 1, 0.42, 3, 0.42, 13, '315F53');
+    box('濠 上   ·   经 典 共 读', 1, 0.42, 3, 0.42, 13, '315F53');
     s.addShape(doc.ShapeType.line, {
       x: 1,
       y: 6.87,

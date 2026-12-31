@@ -192,7 +192,7 @@ function Editor({ detail }: { detail: LessonDetail }) {
     const key = personal ? 'speaker_notes' : 'content';
     change({
       [key]: [b[key], text].filter(Boolean).join('\n'),
-      ...(p && !personal
+      ...(p && !personal && b.layout !== 'compare'
         ? {
             passage_id: p.id,
             ruby_items: p.ruby_items,
@@ -250,6 +250,7 @@ function Editor({ detail }: { detail: LessonDetail }) {
           {blocks.map((s, i) => (
             <div className={i === index ? 'chosen' : ''} key={s.id}>
               <button
+                aria-current={i === index ? 'page' : undefined}
                 className={
                   'frame' +
                   (!s.show_in_handout || s.block_type === 'reminder' ? ' private-frame' : '')
@@ -299,6 +300,11 @@ function Editor({ detail }: { detail: LessonDetail }) {
         </aside>
         <section className="bench">
           <div className="format row">
+            {b && (
+              <span className="folio">
+                第 {index + 1} / {blocks.length} 页
+              </span>
+            )}
             {b &&
               (['layout', 'bg_theme'] as const).map((key, i) => (
                 <PaperSelect
@@ -306,44 +312,21 @@ function Editor({ detail }: { detail: LessonDetail }) {
                   aria-label={['版式', '背景'][i]}
                   value={b[key]}
                   onChange={(value) => change({ [key]: value })}
-                  options={Object.entries([layouts, themes][i]).map(([value, label]) => ({ value, label }))}
+                  options={Object.entries([layouts, themes][i]).map(([value, label]) => ({
+                    value,
+                    label,
+                  }))}
                 />
               ))}
-            <B onClick={() => expand(!core)}>本课核心一句话 {core ? '−' : '＋'}</B>
+            <B className="takeaway" onClick={() => expand(!core)}>
+              本课核心一句话 {core ? '−' : '＋'}
+            </B>
             {!drawer && b && (
               <B icon={PanelRightOpen} onClick={() => toggle(true)}>
-                素材
+                选材
               </B>
             )}
           </div>
-          {b && (
-            <div className="row slide-options">
-              <div role="group" aria-label="谁能看" className="row">
-                {[true, false].map((visible) => (
-                  <B
-                    key={String(visible)}
-                    disabled={visible && b.block_type === 'reminder'}
-                    aria-pressed={visible === (b.show_in_handout && b.block_type !== 'reminder')}
-                    icon={visible ? undefined : LockKeyhole}
-                    onClick={() => change({ show_in_handout: visible })}
-                  >
-                    {visible ? '学员可见' : '仅讲师可见'}
-                  </B>
-                ))}
-              </div>
-              <div role="group" aria-label="优先级" className="row">
-                {(Object.keys(priorities) as Block['priority'][]).map((priority) => (
-                  <B
-                    key={priority}
-                    aria-pressed={priority === b.priority}
-                    onClick={() => change({ priority })}
-                  >
-                    {priorities[priority]}
-                  </B>
-                ))}
-              </div>
-            </div>
-          )}
           {core && (
             <input
               className="input"
@@ -387,6 +370,32 @@ function Editor({ detail }: { detail: LessonDetail }) {
                   </B>
                 </div>
               )}
+              <div className="row slide-options">
+                <div role="group" aria-label="谁能看" className="row">
+                  {[true, false].map((visible) => (
+                    <B
+                      key={String(visible)}
+                      disabled={visible && b.block_type === 'reminder'}
+                      aria-pressed={visible === (b.show_in_handout && b.block_type !== 'reminder')}
+                      icon={visible ? undefined : LockKeyhole}
+                      onClick={() => change({ show_in_handout: visible })}
+                    >
+                      {visible ? '学员可见' : '仅讲师可见'}
+                    </B>
+                  ))}
+                </div>
+                <div role="group" aria-label="优先级" className="row">
+                  {(Object.keys(priorities) as Block['priority'][]).map((priority) => (
+                    <B
+                      key={priority}
+                      aria-pressed={priority === b.priority}
+                      onClick={() => change({ priority })}
+                    >
+                      {priorities[priority]}
+                    </B>
+                  ))}
+                </div>
+              </div>
               <label className="memo">
                 <strong>
                   <LockKeyhole size={17} /> 讲师备注 · 只有自己看得见

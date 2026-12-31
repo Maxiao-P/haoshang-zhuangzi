@@ -2,7 +2,7 @@ import { PaperSelect } from '../../components/PaperSelect';
 import { ArchiveLessonModal } from './ArchiveLessonModal';
 import { activeLessons, useLessonChanges } from './useLessonChanges';
 import { useState } from 'react';
-import { Plus, Upload, Play, PenLine, BookOpen, Search } from 'lucide-react';
+import { Plus, Upload, Play, PenLine, BookOpen, Search, Trash2, Copy } from 'lucide-react';
 import { B, useLoad, useNav, useTask, Modal, toast, type Route } from '../../lib/ui';
 import { callCommand, listLessonsWithPreview } from '../../lib/tauriApi';
 import { ART, chapterArt } from '../../assets/art/manifest';
@@ -22,7 +22,7 @@ function Cover({ lesson }: { lesson: LessonPreview }) {
     <SlideRenderer block={{ ...lesson.cover_block, ruby_items: [] }} />
   ) : (
     <div className="book" aria-hidden="true">
-      濠上 · 庄子共读
+      濠上 · 经典共读
     </div>
   );
 }
@@ -37,9 +37,10 @@ export function Current({
 }) {
   const { go } = useNav();
   const [archive, show] = useState(false);
+  const { run, busy } = useTask();
   const edit = () => go({ page: 'slides', id: lesson.id });
   return (
-    <article className={home ? 'current manuscript' : 'current paper-surface'}>
+    <article className={home ? 'current manuscript' : 'current manuscript-sheet'}>
       <button className="preview" aria-label={'编辑课件《' + lesson.title + '》'} onClick={edit}>
         <Cover lesson={lesson} />
       </button>
@@ -62,9 +63,26 @@ export function Current({
           >
             {home ? '开始讲课' : '播放并共享'}
           </B>
-          <B kind={home ? 'ghost' : 'soft'} onClick={() => show(true)}>
+          <B kind="ghost" onClick={() => show(true)}>
             ✓ 已上完课 · 归档
           </B>
+          {!home && lesson.status !== 'completed' && (
+            <B
+              className="discard"
+              icon={Trash2}
+              aria-label={'删除草稿《' + lesson.title + '》'}
+              title="删除草稿"
+              disabled={busy}
+              onClick={() => {
+                if (!confirm('删除草稿《' + lesson.title + '》及全部页面？此操作无法撤销。'))
+                  return;
+                run(async () => {
+                  await callCommand('delete_lesson', { id: lesson.id });
+                  reload();
+                });
+              }}
+            />
+          )}
         </div>
       </div>
       {archive && (
@@ -152,13 +170,12 @@ export function LectureHallView({ route }: { route?: Route }) {
         </div>
       </header>
       <div className="library-body stack">
-        <h2 className="rule">本周正在备课</h2>
+        <h2 className="rule">本周正在准备</h2>
         {!data ? (
           pending
         ) : data.active.length ? (
           <>
-            {data.active.length > 1 && <h3>本周重点备课</h3>}
-            <div className="active-books">
+            <div className="active-books lead-book">
               <Current key={data.active[0].id} lesson={data.active[0]} reload={reload} />
             </div>
             {data.active.length > 1 && (
@@ -177,9 +194,9 @@ export function LectureHallView({ route }: { route?: Route }) {
         )}
         <div className="row between library">
           <h2>往期课件库</h2>
-          <div className="row actions">
+          <div className="row actions steps">
             {['全部', '濠上制作', '导入的老课件', '已复盘'].map((v, i) => (
-              <B key={i} kind={filter === i ? 'soft' : 'ghost'} onClick={() => set(i)}>
+              <B key={i} aria-pressed={filter === i} onClick={() => set(i)}>
                 {v}
               </B>
             ))}
@@ -206,6 +223,7 @@ export function LectureHallView({ route }: { route?: Route }) {
                       style={{ backgroundImage: 'url(' + chapterArt(a.chapter_id) + ')' }}
                     >
                       <span>{a.title}</span>
+                      <small className="deck-format">{a.file_type.toUpperCase()}</small>
                     </div>
                   ) : (
                     <Cover lesson={a} />
@@ -224,6 +242,7 @@ export function LectureHallView({ route }: { route?: Route }) {
               </button>
               {!('file_type' in a) && (
                 <B
+                  icon={Copy}
                   disabled={busy}
                   onClick={() =>
                     run(async () =>
@@ -402,7 +421,10 @@ function External({ file, deck, done }: { file?: File; deck?: ExternalDeck; done
           aria-label="关联篇目"
           name="chapter"
           defaultValue={deck?.chapter_id ?? ''}
-          options={[{ value: '', label: '不关联' }, ...(chapters.data ?? []).map(c => ({ value: c.id, label: c.title }))]}
+          options={[
+            { value: '', label: '不关联' },
+            ...(chapters.data ?? []).map((c) => ({ value: c.id, label: c.title })),
+          ]}
         />
       </label>
       <textarea
@@ -487,7 +509,7 @@ function Frozen({ lessonId }: { lessonId: string }) {
     <>
       {data.blocks[i] && (
         <>
-          <SlideRenderer block={data.blocks[i]} />
+          <SlideRenderer pageIndex={i} block={data.blocks[i]} />
           <div className="row">
             <B disabled={!i} onClick={() => pick(i - 1)}>
               上一页
