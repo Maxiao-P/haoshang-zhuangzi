@@ -1,8 +1,9 @@
 import { PaperSelect } from '../../components/PaperSelect';
 import { useState } from 'react';
-import { PenLine, Plus, BookOpen, Trash2, ShoppingBasket } from 'lucide-react';
+import { PenLine, Copy, Search, ArrowRight, BookOpen, Trash2, ShoppingBasket } from 'lucide-react';
 import { B, useNav, formatNoteSource, noteTypes, useLoad, toast, fail } from '../../lib/ui';
 import { callCommand } from '../../lib/tauriApi';
+import { copyOutline } from './outline';
 import { ART } from '../../assets/art/manifest';
 export function NotesView({ id }: { id?: string }) {
   const { open, go, revision } = useNav(),
@@ -10,13 +11,23 @@ export function NotesView({ id }: { id?: string }) {
     [q, set] = useState('');
   const [bookId, setBook] = useState('');
   const { data: books } = useLoad(() => callCommand('list_books'));
-  const { data, pending, reload } = useLoad(
-    () =>
-      callCommand('list_notes', {
+  const {
+    data: loaded,
+    pending,
+    reload,
+    error,
+  } = useLoad(
+    async () => ({
+      q,
+      bookId,
+      notes: await callCommand('list_notes', {
         filter: { book_id: bookId || undefined, query: q || undefined },
       }),
+    }),
     [q, bookId, revision],
   );
+  const data = loaded?.notes;
+  const filtering = loaded?.q !== q || loaded?.bookId !== bookId;
   const categories: Record<string, string> = { '': '全部手记', basket: '本周备课篮', ...noteTypes };
   const matches = (key: string) =>
     (data ?? []).filter((n) =>
@@ -33,26 +44,32 @@ export function NotesView({ id }: { id?: string }) {
     <div className="journal">
       <aside className="stack">
         <h1>我的手记</h1>
-        <B icon={Plus} kind="primary" onClick={() => open('quick')}>
+        <B icon={PenLine} kind="primary" onClick={() => open('quick')}>
           随手记一句
         </B>
-        <input
-          className="input"
-          type="search"
-          aria-label="筛选手记"
-          placeholder="按关键词筛选手记"
-          value={q}
-          onChange={(e) => set(e.target.value)}
-        />
+        <div className="journal-filter">
+          <Search size={18} aria-hidden />
+          <input
+            className="input"
+            type="search"
+            aria-label="筛选手记"
+            placeholder="搜索手记、标签"
+            value={q}
+            onChange={(e) => set(e.target.value)}
+          />
+        </div>
         {books && books.length > 1 && (
           <PaperSelect
             aria-label="按典籍筛选手记"
             value={bookId}
             onChange={setBook}
-            options={[{ value: '', label: '全部典籍' }, ...books.map(b => ({ value: b.id, label: b.title }))]}
+            options={[
+              { value: '', label: '全部典籍' },
+              ...books.map((b) => ({ value: b.id, label: b.title })),
+            ]}
           />
         )}
-        <nav>
+        <nav aria-label="手记目录">
           {Object.entries(categories).map(([k, v]) => (
             <B
               key={k}
@@ -60,6 +77,7 @@ export function NotesView({ id }: { id?: string }) {
               kind={k === type ? 'soft' : 'ghost'}
               onClick={() => choose(k)}
             >
+              {k === 'basket' && <ShoppingBasket size={18} aria-hidden />}
               {v}
               <small>{matches(k).length}</small>
             </B>
@@ -67,8 +85,28 @@ export function NotesView({ id }: { id?: string }) {
         </nav>
       </aside>
       <section className="journal-pages" key={type}>
-        <h2>{categories[type]}</h2>
-        {!data ? (
+        <header className="row between journal-heading">
+          <div className="row">
+            <h2>{categories[type]}</h2>
+            {data && <small>共 {notes.length} 则</small>}
+          </div>
+          {type === 'basket' && notes.length > 0 && (
+            <div className="row">
+              <B
+                kind="soft"
+                disabled={filtering || !!error}
+                icon={Copy}
+                onClick={() => copyOutline(notes)}
+              >
+                复制分享提纲{(q || bookId) && '（筛选结果）'}
+              </B>
+              <B className="accent" onClick={() => go({ page: 'lesson' })}>
+                去备课 →
+              </B>
+            </div>
+          )}
+        </header>
+        {!data || error ? (
           pending
         ) : !notes.length ? (
           <div className="empty">
@@ -92,34 +130,35 @@ export function NotesView({ id }: { id?: string }) {
               </>
             ) : type === 'basket' ? (
               <>
-                本周备课篮还是空的
+                <h3>本周备课篮还是空的</h3>
+                <p>挑几则想和大家聊的手记，攒成下次见面的提纲。</p>
                 <B onClick={() => go({ page: 'reader' })}>去研读，挑一句放入备课篮</B>
               </>
             ) : (
               <>
-                还没有手记<B onClick={() => open('quick')}>写第一篇手记</B>
+                <h3>还没有手记</h3>
+                <p>今天读到哪一句，想多停一会儿？</p>
+                <B kind="soft" onClick={() => open('quick')}>
+                  写第一篇手记
+                </B>
               </>
             )}
           </div>
         ) : (
           Array.from(days, ([day, items]) => (
-            <section key={day}>
-              <h3 className="rule">{day}</h3>
-              <div className="note-grid">
-                {items.map((n) => (
-                  <article
-                    ref={(el) => {
-                      if (el && id === n.id) el.scrollIntoView?.({ block: 'center' });
-                    }}
-                    className="paper-surface pad stack"
-                    key={n.id}
-                  >
-                    <div className="row between">
-                      <strong className="accent">
-                        {noteTypes[n.note_type]}　{n.title}
-                      </strong>
-                      {new Date(n.updated_at).toLocaleTimeString()}
-                    </div>
+            <section className="journal-day" key={day}>
+              <h3>{day.replace('星期', ' 星期')}</h3>
+              {items.map((n) => (
+                <article
+                  ref={(el) => {
+                    if (el && id === n.id) el.scrollIntoView?.({ block: 'center' });
+                  }}
+                  className="journal-entry"
+                  data-type={n.note_type}
+                  key={n.id}
+                >
+                  <div className="row journal-meta">
+                    <strong>{n.note_type === 'quote' ? '金句' : noteTypes[n.note_type]}</strong>
                     {n.passage_id && (
                       <B
                         className="note-source"
@@ -133,12 +172,27 @@ export function NotesView({ id }: { id?: string }) {
                         }
                       >
                         {formatNoteSource(n) ? '出自 · ' + formatNoteSource(n) : '回到原文'}
+                        <ArrowRight size={16} aria-hidden />
                       </B>
                     )}
-                    <div className="prose zhuangzi-plain">{n.content}</div>
-                    <div className="row">
+                    <time dateTime={n.updated_at}>
+                      {new Date(n.updated_at).toLocaleTimeString('zh-CN', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </time>
+                  </div>
+                  {n.title && <h4>{n.title}</h4>}
+                  <div className="prose">{n.content}</div>
+                  <footer className="row">
+                    {n.tags.map((tag, index) => (
+                      <span key={index}>#{tag}</span>
+                    ))}
+                    <div className="row journal-actions">
+                      <B icon={PenLine} onClick={() => open('quick', { note: n })}>
+                        编辑
+                      </B>
                       <B
-                        kind="soft"
                         icon={ShoppingBasket}
                         onClick={() =>
                           callCommand('toggle_note_basket', {
@@ -165,9 +219,6 @@ export function NotesView({ id }: { id?: string }) {
                       >
                         {n.in_weekly_basket ? '移出' : '放入'}本周备课篮
                       </B>
-                      <B icon={PenLine} onClick={() => open('quick', { note: n })}>
-                        编辑
-                      </B>
                       <B
                         icon={Trash2}
                         onClick={() => {
@@ -178,9 +229,9 @@ export function NotesView({ id }: { id?: string }) {
                         删除
                       </B>
                     </div>
-                  </article>
-                ))}
-              </div>
+                  </footer>
+                </article>
+              ))}
             </section>
           ))
         )}

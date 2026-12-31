@@ -174,3 +174,86 @@ it.each(['Enter', ' '])('从首页横廊入架，方向键跨层抽书并按 %s 
   fireEvent.keyDown(document.activeElement!, { key });
   await screen.findByLabelText('大学目录');
 });
+
+it('备课篮按类别复制手记与出处，排除篮外手记和参考资料', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  for (const [note_type, content] of [
+    ['question', '何以为乐？'],
+    ['life_case', '老友相聚'],
+    ['insight', '日用之间'],
+    ['quote', '有朋自远方来，不亦乐乎？'],
+  ]) {
+    previewCommand('upsert_note', {
+      input: { note_type, content, in_weekly_basket: true, passage_id: 'lunyu_01_p001' },
+    });
+  }
+  previewCommand('upsert_note', { input: { note_type: 'insight', content: '私人手记' } });
+  render(<App />);
+  fireEvent.click(screen.getByText('我的手记'));
+  await screen.findByText('私人手记');
+  expect(screen.queryByText('复制分享提纲')).toBeNull();
+  fireEvent.click(screen.getByText('本周备课篮'));
+  fireEvent.click(screen.getByText('复制分享提纲'));
+  const source = '   ——《论语·学而》· 第1节 学而时习之';
+  expect(writeText).toHaveBeenCalledWith([
+    '本周共读 · 分享提纲',
+    '【金句原文】\n1. 有朋自远方来，不亦乐乎？\n' + source,
+    '【读书感悟】\n1. 日用之间\n' + source,
+    '【生活案例】\n1. 老友相聚\n' + source,
+    '【讨论提问】\n1. 何以为乐？\n' + source,
+  ].join('\n\n'));
+  expect(await screen.findByText(/已复制 4 条备课提纲/)).toBeVisible();
+  expect(invoke.mock.calls.some(([cmd]) => cmd === 'get_passage_studio')).toBe(false);
+  fireEvent.click(screen.getByText('去备课 →'));
+  await waitFor(() => expect(document.querySelector('.page-lesson')).toBeInTheDocument());
+});
+
+it('没有剪贴板 API 时用临时文本框复制，失败后清理并提示', async () => {
+  vi.stubGlobal('navigator', {});
+  const copy = vi.fn(() => false);
+  Object.defineProperty(document, 'execCommand', { configurable: true, value: copy });
+  try {
+    previewCommand('upsert_note', {
+      input: { note_type: 'fable', content: '鲲鹏', in_weekly_basket: true },
+    });
+    render(<App />);
+    fireEvent.click(screen.getByText('我的手记'));
+    fireEvent.click(await screen.findByText('本周备课篮'));
+    fireEvent.click(await screen.findByText('复制分享提纲'));
+    await screen.findByText(/复制未成功/);
+    expect(copy).toHaveBeenCalledWith('copy');
+    expect(document.querySelector('textarea')).toBeNull();
+  } finally {
+    Reflect.deleteProperty(document, 'execCommand');
+  }
+});
+
+it('Ctrl+K 字面高亮四组结果，方向键跨组，输入法确认不跳转，回车直达', async () => {
+  const keyword = '时习[.]';
+  invoke.mockImplementation(async (cmd: keyof Commands, args) => cmd === 'global_search' ? {
+    passages: [{ id: 'lunyu_01_p001', chapter_id: 'lunyu_01', original: keyword, chapter_title: '学而' }],
+    interpretations: [{ passage_id: 'lunyu_01_p001', content: '我的白话' + keyword }],
+    notes: [{ id: 'memo', title: '', tags: [], content: '随笔' + keyword }],
+    lessons: [{ id: 'lesson', title: keyword, lesson_date: '2026-12-31' }],
+  } : previewCommand(cmd, args));
+  render(<App />);
+  await screen.findByLabelText('书房藏书');
+  fireEvent.keyDown(window, { ctrlKey: true, key: 'k' });
+  const input = screen.getByLabelText('关键词');
+  fireEvent.change(input, { target: { value: keyword } });
+  const rows = await screen.findAllByRole('option');
+  expect(rows).toHaveLength(4);
+  for (const row of rows) expect(row.querySelector('mark')?.textContent).toBe(keyword);
+  fireEvent.keyDown(input, { key: 'ArrowUp' });
+  expect(rows[3]).toHaveAttribute('aria-selected', 'true');
+  fireEvent.mouseMove(rows[0]);
+  fireEvent.keyDown(input, { key: 'ArrowDown' });
+  expect(rows[1]).toHaveAttribute('aria-selected', 'true');
+  expect(input).toHaveFocus();
+  fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+  expect(input).toHaveFocus();
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('get_passage_studio', { passageId: 'lunyu_01_p001' }));
+});

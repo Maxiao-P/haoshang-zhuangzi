@@ -52,7 +52,7 @@ export function NoteForm({
   return (
     <form
       inert={busy}
-      className="stack note-form"
+      className={inline ? 'stack note-form' : 'stack note-form quick-sheet'}
       onSubmit={(e) => {
         e.preventDefault();
         run(async () => {
@@ -91,7 +91,7 @@ export function NoteForm({
           出自 · {source}
         </div>
       )}
-      <div className="row">
+      <div className="row note-kinds" role="group" aria-label="手记类型">
         {Object.entries(noteTypes)
           .filter(([k]) => !inline || !['quote', 'fable'].includes(k))
           .map(([k, v]) => (
@@ -116,13 +116,14 @@ export function NoteForm({
       )}
       <textarea
         className="textarea"
+        data-initial-focus={!inline || undefined}
         aria-label="手记内容"
         rows={inline ? 4 : 7}
         placeholder="记下一句感悟、一个故事，或是一个问题…"
         value={content}
         onChange={(e) => set(e.target.value)}
       />
-      <div className="row between">
+      <div className="row between note-save">
         <label>
           <input type="checkbox" checked={basket} onChange={(e) => toggle(e.target.checked)} />
           {inline ? '顺手' : ''}放进本周备课篮
