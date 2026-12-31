@@ -108,7 +108,10 @@ export function App() {
       }
       if (key === 'k') {
         e.preventDefault();
-        if (!document.querySelector('[role=dialog]')) show('search');
+        if (!document.querySelector('[role=dialog]')) {
+          navigation.current++;
+          show('search');
+        }
       }
     }
     window.addEventListener('keydown', shortcut);
@@ -118,13 +121,16 @@ export function App() {
     show(undefined);
   }
   const guard = useRef<(() => Promise<boolean>) | undefined>(undefined);
+  const navigation = useRef(0);
   async function go(r: Route) {
+    const request = ++navigation.current;
     if (route.page === 'reader' && r.page === 'reader') {
       close();
       if (r.chapter || r.id) set(r);
       return;
     }
     if (guard.current && !(await guard.current())) return;
+    if (request !== navigation.current) return;
     close();
     set(r);
     enter((n) => n + 1);
@@ -140,6 +146,7 @@ export function App() {
         },
         revision,
         open: (o, d = {}) => {
+          navigation.current++;
           edit(d);
           show(o);
         },

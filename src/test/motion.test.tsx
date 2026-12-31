@@ -3,6 +3,26 @@ import { expect, it } from 'vitest';
 import { TopNav } from '../components/TopNav';
 import { GlobalSearchModal } from '../components/GlobalSearchModal';
 import { Modal } from '../lib/ui';
+import { useState } from 'react';
+
+it('点击遮罩取消默认失焦，立即重开后 Escape 仍返回触发器', () => {
+  function Host() {
+    const [open, set] = useState(false);
+    return <>
+      <button onClick={() => set(true)}>打开</button>
+      {open && <Modal title="阅读设置" drawer close={() => set(false)}>内容</Modal>}
+    </>;
+  }
+  render(<Host />);
+  const trigger = screen.getByText('打开');
+  trigger.focus();
+  fireEvent.click(trigger);
+  expect(fireEvent.mouseDown(screen.getByRole('dialog').parentElement!)).toBe(false);
+  expect(trigger).toHaveFocus();
+  fireEvent.click(trigger);
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+  expect(trigger).toHaveFocus();
+});
 
 it('搜索立即聚焦且跳过遮罩和面板入场，普通弹窗仍保留过渡', () => {
   const { rerender } = render(<GlobalSearchModal close={() => {}} />);

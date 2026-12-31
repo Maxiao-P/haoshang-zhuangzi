@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useState,
   useRef,
   useCallback,
@@ -9,6 +10,7 @@ import {
   type ButtonHTMLAttributes,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { overlayMotion } from './overlayMotion';
 import { X, RefreshCw, type LucideIcon } from 'lucide-react';
 import { useToastStore, type ToastItem } from '../stores/useToastStore';
 import { formatError, callCommand } from './tauriApi';
@@ -123,12 +125,17 @@ export function Modal({
   instant?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const prev = document.activeElement as HTMLElement;
+    const panel = ref.current!;
+    const exit = instant ? undefined : overlayMotion(panel.parentElement!, title, panel);
     const focusTarget =
       ref.current?.querySelector<HTMLElement>('[data-initial-focus]') ?? ref.current;
     focusTarget?.focus();
-    return () => prev?.focus();
+    return () => {
+      exit?.();
+      prev?.focus({ preventScroll: true });
+    };
   }, []);
   const style = drawer ? 'drawer' : 'modal';
   return createPortal(
@@ -136,7 +143,10 @@ export function Modal({
       className={style + '-backdrop'}
       data-instant={instant || undefined}
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) close();
+        if (e.target === e.currentTarget) {
+          e.preventDefault();
+          close();
+        }
       }}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {

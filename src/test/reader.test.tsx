@@ -291,6 +291,40 @@ async function enterReader() {
   return screen.findByLabelText('庄子目录');
 }
 
+it('保存书签期间返回研读，旧导航完成后不会把读者带走', async () => {
+  let release!: () => void;
+  const slow = new Promise<void>((done) => { release = done; });
+  invoke.mockImplementation(async (name: keyof Commands, args) => {
+    if (name === 'update_reading_position') await slow;
+    return previewCommand(name, args);
+  });
+  await enterReader();
+  fireEvent.click(screen.getByText('我的手记'));
+  fireEvent.click(screen.getByText('研读经典'));
+  await act(async () => release());
+  expect(document.querySelector('.page-reader')).toBeInTheDocument();
+});
+
+it('首篇连翻时保留翻篇焦点，跳过仍在加载的中间篇', async () => {
+  let release!: () => void;
+  const slow = new Promise<void>((done) => { release = done; });
+  invoke.mockImplementation(async (name: keyof Commands, args) => {
+    if (name === 'get_chapter_detail' && args.chapterId === 'ch_02') await slow;
+    return previewCommand(name, args);
+  });
+  await enterReader();
+  const next = screen.getByText('下一篇');
+  next.focus();
+  fireEvent.click(next);
+  expect(next).toHaveAttribute('title', '养生主');
+  fireEvent.click(next);
+  const heading = () => document.querySelector('.reading-roll h1');
+  await waitFor(() => expect(heading()).toHaveTextContent('养生主'));
+  await act(async () => release());
+  expect(heading()).toHaveTextContent('养生主');
+  expect(next).toHaveFocus();
+});
+
 it('缓存翻篇保留目录、卷轴和伴读，慢请求不会覆盖新篇', async () => {
   let release!: () => void;
   const slow = new Promise<void>((resolve) => {

@@ -50,7 +50,7 @@ export function TopNav({ page }: { page: Page }) {
             className={'nav-item' + (p === selected ? ' active' : '')}
             onClick={() => go({ page: p })}
           >
-            {pages[p]}
+            <span>{pages[p]}</span>
           </button>
         ))}
         <span className="nav-ink" aria-hidden="true" />

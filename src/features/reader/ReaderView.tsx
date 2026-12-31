@@ -344,7 +344,9 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
   const { chapters, passages, books } = data;
   const divisions = [...new Set(chapters.map((c) => c.division))];
   const multiple = divisions.length > 1;
-  const at = chapters.findIndex((c) => c.id === chapterId);
+  // While a fetch is in flight, continue turning from the requested chapter.
+  const requested = !error && chapter ? chapters.findIndex((c) => c.id === chapter) : -1;
+  const at = requested >= 0 ? requested : chapters.findIndex((c) => c.id === chapterId);
   const turn = (chapter: string) => {
     go({ page: 'reader', chapter });
   };
@@ -356,13 +358,13 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
       aria-label={footer ? '篇末翻篇' : '篇首翻篇'}
     >
       {prevChapter && (
-        <B onClick={() => turn(prevChapter.id)} title={prevChapter.title}>
+        <B key="prev" onClick={() => turn(prevChapter.id)} title={prevChapter.title}>
           <ChevronLeft size={16} />
           上一篇{footer && ' · 《' + prevChapter.title + '》'}
         </B>
       )}
       {nextChapter && (
-        <B onClick={() => turn(nextChapter.id)} title={nextChapter.title}>
+        <B key="next" className="turn-next" onClick={() => turn(nextChapter.id)} title={nextChapter.title}>
           {footer && '《' + nextChapter.title + '》 · '}下一篇
           <ChevronRight size={16} />
         </B>
@@ -499,7 +501,7 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
       </aside>
       <article className="reading-roll" ref={roll}>
         {retry}
-        <div className="chapter-leaf" key={chapterId}>
+        <div className="chapter-leaf">
           <header className="scroll-art">
             <img data-chapter={chapterId} src={chapterArt(chapterId, bookId)} alt="" />
             <div>

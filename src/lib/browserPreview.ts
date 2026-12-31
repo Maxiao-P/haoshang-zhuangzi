@@ -375,6 +375,27 @@ demo.blocks.push(
   },
   { ...page('demo', 3), title: '留一点空隙', content: '依乎天理，因其固然。' },
 );
+// Opt-in browser fixtures. This module is only imported by the Vite preview.
+const previewData = new URLSearchParams(location.search).get('data');
+if (previewData === 'empty') library.length = 0;
+if (previewData === 'worst' || previewData === 'one' || previewData === '1000') {
+  const reference = 'https://reading.example.org/archive/ZhuangziCriticalEdition/2026/ParallelReadingWithCommentariesAndTranslation/Passage001?edition=TraditionalChinese';
+  const longTitle = '《庄子》内篇研读与历代注疏对照讲义（修订版）——' + reference;
+  const worst = previewData === 'worst';
+  if (worst) {
+    demo.lesson.title = demo.blocks[0].title = longTitle;
+    passages[0].section_title = longTitle;
+    demo.blocks[1].content = reference;
+  }
+  notes = Array.from({ length: worst ? 3 : Number(previewData) || 1 }, (_, i) => ({
+    id: 'preview-' + i, passage_id: i ? null : passages[0].id, annotation_id: null,
+    note_type: i === 1 ? 'quote' : 'insight', in_weekly_basket: i === 0,
+    title: worst ? [longTitle, '游', ''][i] : '读书札记 ' + (i + 1),
+    content: worst && !i ? reference + '\n' + '同读逍遥游，记下关于大小之辨的讨论。'.repeat(90) : '北冥有鱼，其名为鲲。',
+    tags: worst && !i ? [reference] : [], created_at: now(), updated_at: now(),
+  }));
+  recount();
+}
 function get(id: unknown, editable = false) {
   const d = library.find((d) => d.lesson.id === id);
   if (!d) throw Error('找不到课件');

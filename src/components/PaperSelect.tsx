@@ -1,5 +1,6 @@
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { overlayMotion } from '../lib/overlayMotion';
 import { Check, ChevronDown } from 'lucide-react';
 
 type Props = {
@@ -20,6 +21,20 @@ export function PaperSelect({ 'aria-label': label, options, name, value, default
   const selected = Math.max(0, options.findIndex(o => o.value === (value ?? local)));
   const open = cursor !== null && options.length > 0;
   const active = Math.min(cursor ?? selected, options.length - 1);
+
+  // Capture the current pose before React removes the conditional portal.
+  const attachMenu = useCallback((node: HTMLDivElement | null) => {
+    menu.current = node;
+    if (!node) return;
+    const exit = overlayMotion(node, id);
+    return () => {
+      exit?.();
+      menu.current = null;
+    };
+  }, [id]);
+  useLayoutEffect(() => {
+    if (!options.length) setCursor(null);
+  }, [options.length]);
 
   // 菜单脱离滚动容器，焦点留在触发器，避免干扰抽屉和弹窗的 Tab 顺序。
   useLayoutEffect(() => {
@@ -106,7 +121,7 @@ export function PaperSelect({ 'aria-label': label, options, name, value, default
       {open && createPortal(
         <div
           id={id}
-          ref={menu}
+          ref={attachMenu}
           className="paper-menu"
           role="listbox"
           aria-label={label}

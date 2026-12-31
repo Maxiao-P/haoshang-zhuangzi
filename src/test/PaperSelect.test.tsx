@@ -8,6 +8,19 @@ const options = [
   { value: 'lunyu', label: '论语' },
 ];
 
+it('选项清空后重新加载，不会恢复旧下拉层', () => {
+  const select = (items: typeof options) => <PaperSelect aria-label="书目" options={items} />;
+  const { rerender } = render(select(options));
+  const trigger = screen.getByRole('combobox');
+  fireEvent.click(trigger);
+  fireEvent.keyDown(trigger, { key: 'End' });
+  rerender(select([]));
+  expect(trigger).toBeDisabled();
+  rerender(select(options));
+  expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('listbox')).toBeNull();
+});
+
 it('方向键只移动焦点，回车提交表单值，Escape 不关闭父弹窗', () => {
   const parent = vi.fn();
   const { container } = render(

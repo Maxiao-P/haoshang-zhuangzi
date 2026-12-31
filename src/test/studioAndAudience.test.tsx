@@ -326,7 +326,9 @@ it('学员翻页区分方向，遮屏保留扁舟图层并立即移除正文', a
     act(() => listen.mock.calls[0][1]({ payload }));
   }
   expect(turn()).toBe('first');
+  const slide = container.querySelector('.slide');
   sync(1);
+  expect(container.querySelector('.slide')).toBe(slide);
   expect(turn()).toBe('forward');
   sync(0);
   expect(turn()).toBe('back');

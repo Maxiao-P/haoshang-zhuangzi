@@ -115,13 +115,26 @@ export function SlideRenderer({
   showRuby?: boolean;
   onChange?: (patch: Partial<Pick<Slide, Field>>) => void;
 }) {
-  // Text measures itself in a child layout effect. Set direction before that first style flush.
-  const [turn, setTurn] = useState({ index: pageIndex, direction: 'first' });
-  if (turn.index !== pageIndex) {
-    const delta = (pageIndex ?? 0) - (turn.index ?? 0);
-    setTurn({ index: pageIndex, direction: delta > 0 ? 'forward' : 'back' });
-  }
   const body = useRef<HTMLDivElement>(null);
+  const previous = useRef(pageIndex);
+  useLayoutEffect(() => {
+    const slide = body.current!.parentElement!;
+    const from = previous.current;
+    previous.current = pageIndex;
+    if (from === undefined || pageIndex === undefined || from === pageIndex) return;
+    slide.dataset.turn = pageIndex > from ? 'forward' : 'back';
+    if (!slide.animate) return;
+    const style = getComputedStyle(slide);
+    const interrupted = slide.getAnimations().some((a) => a.playState === 'running');
+    const opacity = interrupted ? style.opacity : '.74';
+    const transform = interrupted ? style.transform : `translateX(${pageIndex > from ? .7 : -.7}%)`;
+    for (const animation of slide.getAnimations()) animation.cancel();
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    slide.animate(
+      [{ opacity, transform }, { opacity: 1, transform: 'none' }],
+      { duration: parseFloat(style.getPropertyValue('--dur-enter')), easing: 'ease-out' },
+    );
+  }, [pageIndex]);
   useLayoutEffect(() => {
     const el = body.current!;
     const fit = () => {
@@ -160,8 +173,7 @@ export function SlideRenderer({
   }, [block, scale, showRuby, editable, pageIndex]);
   return (
     <div
-      key={pageIndex === undefined ? undefined : block.id}
-      data-turn={pageIndex === undefined ? undefined : turn.direction}
+      data-turn={pageIndex === undefined ? undefined : 'first'}
       className={'slide ' + block.layout}
       style={{ backgroundImage: 'url(' + slideBgArt(block.bg_theme) + ')' }}
     >

@@ -236,7 +236,13 @@ function Stage({ lesson, blocks }: LessonDetail) {
         >
           开启双窗并共享
         </B>
-        <B icon={EyeOff} kind={mask ? 'primary' : 'secondary'} onClick={() => hide(!mask)}>
+        <B
+          className="mask-toggle"
+          aria-pressed={mask}
+          icon={EyeOff}
+          kind={mask ? 'primary' : 'secondary'}
+          onClick={() => hide((v) => !v)}
+        >
           {mask ? '恢复学员画面' : '暂时遮住学员画面'}
         </B>
         <label>
