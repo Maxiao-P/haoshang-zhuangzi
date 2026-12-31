@@ -19,6 +19,46 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it.each([
+  ['＋ 新建本周课件', '新建课件'],
+  ['导入以前的 PPT', '导入旧 PPT / PDF'],
+])('首页无草稿时可从待写讲稿进入%s', async (action, title) => {
+  invoke.mockImplementation(async (cmd: keyof Commands, args) =>
+    cmd === 'list_lessons_with_preview' ? [] : previewCommand(cmd, args),
+  );
+  render(<App />);
+  expect(await screen.findByText('本周尚无待讲课件')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: action }));
+  expect(await screen.findByRole('dialog', { name: title })).toBeVisible();
+});
+
+it.each([
+  ['zhuangzi', '庄子', 7],
+  ['daxue', '大学', 4],
+  ['zhongyong', '中庸', 4],
+  ['daodejing', '道德经', 7],
+  ['lunyu', '论语', 7],
+] as const)('案头常读按%s的篇序排列并最多展示七篇', async (book_id, book_title, count) => {
+  const home = previewCommand('get_home_summary') as Commands['get_home_summary']['result'];
+  const chapters = Array.from({ length: count === 4 ? 4 : 9 }, (_, i) => ({
+    ...home.last_chapter, book_id, book_title, id: book_id + i, title: '篇目' + i,
+    division: i < 7 ? '内篇' : '外篇', order_index: i + 1, interpretation_count: i,
+  }));
+  invoke.mockImplementation(async (cmd: keyof Commands, args) => {
+    if (cmd === 'get_home_summary') return { ...home, last_chapter: chapters[0] };
+    if (cmd === 'list_chapters') return [...chapters].reverse();
+    return previewCommand(cmd, args);
+  });
+  render(<App />);
+  const heading = await screen.findByText('案头常读 · ' + (book_id === 'zhuangzi' ? '庄子内篇七卷' : book_title + '精选'));
+  const cards = within(heading.parentElement!).getAllByRole('button');
+  expect(cards).toHaveLength(count);
+  cards.forEach((card, i) => {
+    expect(card).toHaveTextContent('篇目' + i);
+    expect(card).toHaveTextContent('已写 ' + i + ' 段白话');
+  });
+});
+
 it('按书名和封面键选画，保留庄子篇画与兜底', () => {
   expect(bookArt('zhuangzi')).toBe(ART.haoshangHero);
   expect(bookArt(null)).toBe(ART.shanye);

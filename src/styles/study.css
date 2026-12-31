@@ -461,7 +461,7 @@ textarea {
 /* 书房与卷首 */
 
 .top-nav {
-  padding: 8px max(12px, 6vw - 8px, (100vw - 1720px) / 2 - 8px);
+  padding: 8px max(24px, 4vw, (100vw - 2160px) / 2);
   min-height: 76px;
 }
 .brand-name {
@@ -484,11 +484,11 @@ textarea {
 }
 .home-bottom,
 .volumes {
-  width: min(88%, 1720px);
+  width: min(92%, 2160px);
   margin-inline: auto;
 }
 .library-body {
-  width: min(88%, 1720px);
+  width: min(92%, 2160px);
   margin-inline: auto;
   gap: 18px;
 }
@@ -524,7 +524,7 @@ textarea {
 }
 .home .scroll-art {
   min-height: clamp(360px, 42vh, 495px);
-  padding: 32px max(6vw, (100vw - 1720px) / 2);
+  padding: 32px max(24px, 4vw, (100vw - 2160px) / 2);
 }
 .home .scroll-art img {
   width: 90%;
@@ -649,7 +649,7 @@ textarea {
 }
 .hall .scroll-art {
   min-height: clamp(175px, 20vh, 276px);
-  padding: 20px max(6%, (100% - 1720px)/2);
+  padding: 20px max(24px, 4vw, (100vw - 2160px) / 2);
 }
 .hall { background: var(--paper-grain), color-mix(in srgb, var(--bg-paper) 56%, transparent); }
 .hall .scroll-art h1 { margin-bottom: 14px; }
@@ -1127,7 +1127,7 @@ textarea {
   }
 }
 @media (min-width: 961px) and (max-width: 1150px) {
-  .top-nav { padding-inline: 16px; justify-content: space-between; }
+  .top-nav { justify-content: space-between; }
   .nav-links { gap: 4px; }
   .nav-item, .nav-actions .btn { padding-inline: 7px; }
   .brand-mark .emblem { width: 44px; }
@@ -1621,7 +1621,7 @@ textarea {
 
 .bookmarks {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(12%, 1fr));
   gap: clamp(12px, 1vw, 22px);
 }
 .bookmarks button {
@@ -1655,6 +1655,17 @@ textarea {
 }
 .bookmarks button:nth-child(7) img {
   object-position: 100%;
+}
+.bookmarks:not([data-work='zhuangzi']) button:nth-child(2) img {
+  width: 170%;
+  object-position: center 68%;
+}
+.bookmarks:not([data-work='zhuangzi']) button:nth-child(3) img {
+  width: 145%;
+  object-position: right 28%;
+}
+.bookmarks:not([data-work='zhuangzi']) button:nth-child(4) img {
+  object-position: center bottom;
 }
 .bookmarks strong {
   font: 600 var(--text-plain) var(--font-serif);
@@ -1820,7 +1831,7 @@ textarea {
   .journal-pages { padding: 22px 5vw; }
 }
 
-@media (max-width: 1250px) {
+@media (max-width: 940px) {
   .bookmarks {
     grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
   }
@@ -2838,7 +2849,7 @@ button, summary, [role='button'] {
 }
 .home header .row:not(.actions) .btn { min-height: 52px; }
 .home-library {
-  width: min(88%, 1720px);
+  width: min(92%, 2160px);
   margin-inline: auto;
   display: flex;
   align-items: center;
@@ -2900,7 +2911,7 @@ button, summary, [role='button'] {
 .manuscript .description { gap: 8px; flex: 1; }
 .manuscript .description .row { gap: 4px 12px; }
 .manuscript .description .btn { padding-inline: 12px; }
-.manuscript .description .btn:last-child {
+.manuscript .description .btn:last-child:not(.btn-secondary) {
   padding: 0;
   min-height: 40px;
   font-size: var(--text-small);
@@ -2918,9 +2929,43 @@ button, summary, [role='button'] {
   border-radius: 2px;
   font-family: var(--font-serif);
 }
-.home .volumes { margin-top: 12px; }
+.blank-slide {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: 49%;
+  aspect-ratio: 16 / 9;
+  border: 1px dashed var(--border-strong);
+  background: var(--paper-grain), var(--bg-paper);
+  color: var(--text-secondary);
+}
+.blank-slide img {
+  position: absolute;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: .42;
+  mask-image: radial-gradient(ellipse at bottom right, black, transparent 80%);
+}
+.blank-slide h3 {
+  font: 500 clamp(20px, 1.2vw, 28px) var(--font-serif);
+  letter-spacing: .12em;
+}
+.blank-slide + .description { gap: 20px; }
+.blank-slide + .description .quiet { max-width: 22em; font-size: var(--text-plain); }
+@media (min-width: 1800px) {
+  .home { gap: 24px; }
+  .home .scroll-art { min-height: 410px; }
+  .home .scroll-art img { width: 75%; mask-image: linear-gradient(90deg, transparent 16%, black 48%); }
+  .home .scroll-art > .stack { width: 46%; }
+  .home header p { max-width: 34em; }
+  .bookmarks button { min-height: 224px; }
+  .recent .line { padding-block: 24px; }
+}
 @media (max-width: 800px) {
-  .manuscript .preview { width: 100%; }
+  .manuscript .preview, .blank-slide { width: 100%; }
   .home-library h2 { width: 100%; }
 }
 @media (prefers-reduced-motion: no-preference) {

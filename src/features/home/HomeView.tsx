@@ -1,7 +1,7 @@
 import { activeLessons, useLessonChanges } from '../lecture/useLessonChanges';
 import { ArrowRight, BookOpen, NotebookPen, ShoppingBasket } from 'lucide-react';
 import { bookRoute } from '../reader/bookPosition';
-import { bookArt, chapterArt } from '../../assets/art/manifest';
+import { ART, bookArt, chapterArt } from '../../assets/art/manifest';
 import { B, useNav, useLoad, formatNoteSource, noteTypes } from '../../lib/ui';
 import { callCommand, listLessonsWithPreview } from '../../lib/tauriApi';
 import { useSettingsStore } from '../../stores/useSettingsStore';
@@ -35,15 +35,27 @@ function greeting() {
     terms[(term + 23) % 24]
   );
 }
-const lines = [
-  '乘天地之正，而御六气之辩',
-  '天地与我并生，万物与我为一',
-  '依乎天理，游刃有余',
-  '虚室生白，吉祥止止',
-  '德不形者，物不能离也',
-  '相濡以沫，不如相忘于江湖',
-  '至人之用心若镜',
-];
+const lines: Record<string, string[]> = {
+  zhuangzi: [
+    '乘天地之正，而御六气之辩',
+    '天地与我并生，万物与我为一',
+    '依乎天理，游刃有余',
+    '虚室生白，吉祥止止',
+    '德不形者，物不能离也',
+    '相濡以沫，不如相忘于江湖',
+    '至人之用心若镜',
+  ],
+  daxue: ['在明明德，在亲民，在止于至善', '苟日新，日日新，又日新', '所谓诚其意者，毋自欺也', '上老老而民兴孝'],
+  zhongyong: ['天命之谓性，率性之谓道', '君子之道费而隐', '自诚明，谓之性', '大哉圣人之道'],
+  daodejing: [
+    '道可道，非常道', '三十辐共一毂', '孔德之容，惟道是从', '夫佳兵者，不祥之器',
+    '上德不德，是以有德', '为学日益，为道日损', '其政闷闷，其民淳淳',
+  ],
+  lunyu: [
+    '学而时习之，不亦说乎', '为政以德，譬如北辰', '八佾舞于庭', '里仁为美',
+    '虽在缧绁之中，非其罪也', '雍也可使南面', '述而不作，信而好古',
+  ],
+};
 
 export function HomeView() {
   const { go, revision, open } = useNav(),
@@ -69,7 +81,12 @@ export function HomeView() {
   useLessonChanges(reload);
   if (!data) return pending;
   const { last_chapter: c, last_passage: p, current_lesson: l } = data;
-  const fresh = !last && (!l || l.id === 'demo') && !data.last_lesson_carryover;
+  const fresh = !last && l?.id === 'demo' && !data.last_lesson_carryover;
+  const inner = c.book_id === 'zhuangzi';
+  const volumes = data.chapters
+    .filter((chapter) => chapter.book_id === c.book_id && (!inner || chapter.division === '内篇'))
+    .sort((a, b) => a.order_index - b.order_index)
+    .slice(0, 7);
   const source = [c.book_title || data.last_book?.title, c.title]
     .filter((title, i, all) => title && all.indexOf(title) === i).join(' · ');
   const excerpt = Array.from(p.original).slice(0, 48).join('');
@@ -90,7 +107,7 @@ export function HomeView() {
         <div className="stack">
           <div className="season">{data.season}</div>
           <h1>
-            {c.title}{' '}
+            {c.title.replace(/（[^）]*章）$/, '')}{' '}
             <i className="seal book-seal">{data.last_book?.title || c.book_title}</i>
             <i className="seal">{c.division}</i>
           </h1>
@@ -115,9 +132,7 @@ export function HomeView() {
           </div>
           {fresh && (
             <div className="row actions">
-              {l && (
-                <B onClick={() => go({ page: 'slides', id: l.id })}>打开《庖丁解牛》示例课件</B>
-              )}
+              <B onClick={() => go({ page: 'slides', id: l.id })}>打开《庖丁解牛》示例课件</B>
               <B kind="secondary" onClick={() => go({ page: 'lesson', importDeck: true })}>
                 导入以前的 PPT
               </B>
@@ -153,9 +168,23 @@ export function HomeView() {
           {l ? (
             <Current lesson={l} reload={reload} home />
           ) : (
-            <B kind="secondary" onClick={() => go({ page: 'lesson', create: true })}>
-              ＋ 新建本周课件
-            </B>
+            <div className="current manuscript">
+              <div className="blank-slide">
+                <img src={ART.slideHills} alt="" />
+                <h3>本周尚无待讲课件</h3>
+              </div>
+              <div className="description stack">
+                <p className="quiet">把读到的原文、白话与手记放进来，就能排成一页页 16:9 讲稿。</p>
+                <div className="row">
+                  <B kind="primary" onClick={() => go({ page: 'lesson', create: true })}>
+                    ＋ 新建本周课件
+                  </B>
+                  <B kind="secondary" onClick={() => go({ page: 'lesson', importDeck: true })}>
+                    导入以前的 PPT
+                  </B>
+                </div>
+              </div>
+            </div>
           )}
         </section>
         <section className="stack">
@@ -189,24 +218,26 @@ export function HomeView() {
         </section>
       </div>
       <section className="volumes stack">
-        <h2 className="rule">案头常读 · 内篇七卷</h2>
-        <div className="bookmarks">
-          {data.chapters
-            .filter((c) => c.book_id === 'zhuangzi' && c.division === '内篇')
-            .map((c) => (
-              <button
-                key={c.id}
-                className="paper-surface"
-                onClick={() => go({ page: 'reader', chapter: c.id })}
-              >
-                <img src={chapterArt(c.id)} alt="" />
-                <strong>
-                  <i className="seal">{'一二三四五六七'[c.order_index - 1]}</i> {c.title}
-                </strong>
-                <span>{lines[c.order_index - 1]}</span>
-                <small>已写 {c.interpretation_count} 段白话</small>
-              </button>
-            ))}
+        <h2 className="rule">案头常读 · {inner ? '庄子内篇七卷' : c.book_title + '精选'}</h2>
+        <div className="bookmarks" data-work={c.book_id}>
+          {volumes.map((c) => (
+            <button
+              key={c.id}
+              className="paper-surface"
+              onClick={() => go({ page: 'reader', chapter: c.id })}
+            >
+              <img src={chapterArt(c.id, c.book_id)} alt="" />
+              <strong>
+                <i className="seal">{'一二三四五六七'[c.order_index - 1]}</i> {c.title}
+              </strong>
+              <span>
+                {c.title === '第三十八章' && c.book_id === 'daodejing'
+                  ? '上德不德，是以有德'
+                  : lines[c.book_id]?.[c.order_index - 1] ?? c.division}
+              </span>
+              <small>已写 {c.interpretation_count} 段白话</small>
+            </button>
+          ))}
         </div>
       </section>
       <HomeColophon onOpenAbout={() => open('settings')} />

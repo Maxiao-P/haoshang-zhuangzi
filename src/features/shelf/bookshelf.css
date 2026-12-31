@@ -7,7 +7,7 @@
   --carbon: #322d24;
   --cinnabar: #a74431;
   --volume: min(9.55vw, 21vh, 152px);
-  width: min(89%, 1540px);
+  width: min(92%, 2160px);
   margin: clamp(26px, 6vh, 88px) auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(385px, 33%);
@@ -318,7 +318,7 @@
   .bound-book[aria-pressed] .silk-cover { transform: none; }
 }
 @media (max-width: 1140px) {
-  .bookshelf { width: 94%; column-gap: 3vw; --volume: 9.8vw; }
+  .bookshelf { column-gap: 3vw; --volume: 9.8vw; }
 }
 @media (max-width: 960px) {
   .bookshelf { display: block; max-width: 740px; --volume: min(18vw, 136px); }
