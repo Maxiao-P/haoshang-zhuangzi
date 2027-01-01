@@ -138,6 +138,7 @@ export function App() {
     if (main.current) main.current.scrollTop = 0;
     window.scrollTo(0, 0);
   }
+  const fullWindow = route.page === 'slides' || route.page === 'present';
   return (
     <Navigation.Provider
       value={{
@@ -154,8 +155,8 @@ export function App() {
       }}
     >
       <div className="app-shell">
-        {!['slides', 'present'].includes(route.page) && <TopNav page={route.page} />}
-        <main className={'app-main page-' + route.page} ref={main}>
+        {!fullWindow && <TopNav page={route.page} />}
+        <main key={fullWindow ? 'workspace' : 'study'} className={'app-main page-' + route.page} ref={main}>
           <img className="study-hills" src={ART.slideHills} alt="" />
           {loaded && <View key={visit} route={route} />}
         </main>

@@ -619,3 +619,33 @@ it('长原文优先在句读处收束，保留完整生僻字', () => {
   expect(excerpt('北冥有鱼。' + '鲲'.repeat(100))).toBe('北冥有鱼。……');
   expect(excerpt('𠮷'.repeat(100))).toBe('𠮷'.repeat(86) + '……');
 });
+
+it('缩略图方向键与首尾键只改变选页，焦点跟随且操作区固定', async () => {
+  const { container } = render(<SlideStudioView lessonId="l" />);
+  await screen.findByLabelText('上移');
+  const rail = container.querySelector('.film header');
+  const frames = container.querySelectorAll('.frame');
+  for (const [from, key, to] of [[0, 'ArrowDown', 1], [1, 'End', 3], [3, 'Home', 0]] as const) {
+    fireEvent.keyDown(frames[from], { key });
+    await waitFor(() => expect(frames[to]).toHaveFocus());
+    expect(frames[to]).toHaveAttribute('aria-current', 'page');
+    expect(container.querySelector('.film header')).toBe(rail);
+  }
+  fireEvent.keyDown(frames[0], { key: 'ArrowUp', altKey: true });
+  expect(invoke.mock.calls.some(([k]) => k === 'reorder_lesson_blocks')).toBe(false);
+});
+it('Alt 调序先保存讲师备注，移动后仍选中原页', async () => {
+  let blocks = detail.blocks;
+  invoke.mockImplementation(async (k, args) => {
+    if (k === 'get_lesson_detail') return { ...detail, blocks };
+    if (k === 'reorder_lesson_blocks') blocks = args.blockIds.map((id: string) => blocks.find(b => b.id === id));
+  });
+  const { container } = render(<SlideStudioView lessonId="l" />);
+  fireEvent.change(await screen.findByLabelText('讲师备注'), { target: { value: '先保存' } });
+  fireEvent.keyDown(container.querySelector('.frame')!, { key: 'ArrowDown', altKey: true });
+  await waitFor(() => expect(container.querySelectorAll('.frame')[1]).toHaveFocus());
+  expect(blocks.map(b => b.id)).toEqual(['b', 'a', 'c', 'd']);
+  const calls = invoke.mock.calls.map(([k]) => k);
+  expect(calls.filter(k => ['upsert_lesson_block', 'reorder_lesson_blocks'].includes(k)))
+    .toEqual(['upsert_lesson_block', 'reorder_lesson_blocks']);
+});

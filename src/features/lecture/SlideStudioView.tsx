@@ -1,3 +1,4 @@
+import { useFilm } from './useFilm';
 import { PaperSelect } from '../../components/PaperSelect';
 import { ArchiveLessonModal } from './ArchiveLessonModal';
 import { useRef, useEffect, useState } from 'react';
@@ -71,6 +72,7 @@ function Editor({ detail }: { detail: LessonDetail }) {
   const b = blocks[index],
     lessonId = lesson.id,
     close = () => open('');
+  const film = useFilm(busy, blocks, b?.id);
   const ruby = useSettingsStore((s) => s.settings.show_ruby);
   const status =
     [meta.status, draft.status].find((s) => s.includes('失败')) ??
@@ -100,6 +102,8 @@ function Editor({ detail }: { detail: LessonDetail }) {
   }
   async function refresh(id?: string) {
     const data = await callCommand('get_lesson_detail', { lessonId });
+    film.capture();
+    film.focusPage();
     set(data.blocks);
     select(
       Math.max(
@@ -108,9 +112,6 @@ function Editor({ detail }: { detail: LessonDetail }) {
       ),
     );
     close();
-    requestAnimationFrame(() =>
-      document.querySelector('.film .chosen')?.scrollIntoView?.({ block: 'nearest' }),
-    );
   }
   function add(layout: SlideLayout, copy = false) {
     after(async () => {
@@ -243,19 +244,64 @@ function Editor({ detail }: { detail: LessonDetail }) {
         <B onClick={() => after(() => open('archive'))}>结课归档</B>
       </header>
       <div className="editor" inert={busy}>
-        <aside className="film">
-          <B kind="secondary" icon={Plus} onClick={() => open('add')}>
-            新建一页
-          </B>
+        <aside className="film" ref={film.rail} aria-label="课件页面">
+          <header>
+            <B kind="secondary" icon={Plus} onClick={() => open('add')}>
+              新建一页
+            </B>
+            {b && (
+              <div className="row between">
+                {[ArrowUp, ArrowDown, Copy, Trash2].map((icon, k) => (
+                  <B
+                    key={k}
+                    aria-label={['上移', '下移', '复制', '删除'][k]}
+                    title={['上移 · Alt+↑', '下移 · Alt+↓', '复制本页', '删除本页'][k]}
+                    icon={icon}
+                    disabled={(k === 0 && !index) || (k === 1 && index === blocks.length - 1)}
+                    onClick={() => {
+                      if (k < 2) move(k ? 1 : -1);
+                      else if (k === 2) add(b.layout, true);
+                      else if (confirm('删除这一页？删除后 5 秒内可以撤销。'))
+                        after(async () => {
+                          await callCommand('delete_lesson_block', { id: b.id });
+                          await refresh();
+                          toast('已删除这一页', {
+                            label: '撤销',
+                            onClick: () => undo.current?.(b, index),
+                          });
+                        });
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+          </header>
           {blocks.map((s, i) => (
-            <div className={i === index ? 'chosen' : ''} key={s.id}>
+            <div data-frame={s.id} className={i === index ? 'chosen' : ''} key={s.id}>
               <button
                 aria-current={i === index ? 'page' : undefined}
                 className={
                   'frame' +
                   (!s.show_in_handout || s.block_type === 'reminder' ? ' private-frame' : '')
                 }
-                onClick={() => after(() => select(i))}
+                tabIndex={i === index ? 0 : -1}
+                title="↑ ↓ 翻页，Alt + ↑ ↓ 调序，Home / End 到首尾"
+                onClick={() => {
+                  if (i === index) return;
+                  film.focusPage();
+                  after(() => select(i));
+                }}
+                onKeyDown={(e) => {
+                  if (busy || e.ctrlKey || e.metaKey || e.shiftKey) return;
+                  const step = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+                  if (!step && (e.altKey || !['Home', 'End'].includes(e.key))) return;
+                  e.preventDefault();
+                  const to = step ? i + step : e.key === 'Home' ? 0 : blocks.length - 1;
+                  if (to < 0 || to >= blocks.length || to === i) return;
+                  film.focusPage();
+                  if (e.altKey) move(step);
+                  else after(() => select(to));
+                }}
               >
                 <div className="row between">
                   <b>{String(i + 1).padStart(2, '0')}</b>
@@ -270,31 +316,7 @@ function Editor({ detail }: { detail: LessonDetail }) {
                 </div>
                 <SlideRenderer block={s} showRuby={ruby} />
               </button>
-              {i === index && (
-                <div className="row between">
-                  {[ArrowUp, ArrowDown, Copy, Trash2].map((icon, k) => (
-                    <B
-                      key={k}
-                      aria-label={['上移', '下移', '复制', '删除'][k]}
-                      icon={icon}
-                      disabled={(k === 0 && !i) || (k === 1 && i === blocks.length - 1)}
-                      onClick={() => {
-                        if (k < 2) move(k ? 1 : -1);
-                        else if (k === 2) add(s.layout, true);
-                        else if (confirm('删除这一页？删除后 5 秒内可以撤销。'))
-                          after(async () => {
-                            await callCommand('delete_lesson_block', { id: s.id });
-                            await refresh();
-                            toast('已删除这一页', {
-                              label: '撤销',
-                              onClick: () => undo.current?.(s, i),
-                            });
-                          });
-                      }}
-                    />
-                  ))}
-                </div>
-              )}
+
             </div>
           ))}
         </aside>
