@@ -27,13 +27,7 @@ function greeting() {
       Date.UTC(1900, 0, 6, 2, 5) + (d.getFullYear() - 1900) * 31556925974.7 + t * 60000 <=
       d.getTime(),
   ).length;
-  return (
-    (h < 6 ? '夜深了' : h < 12 ? '早安' : h < 18 ? '午安' : '晚上好') +
-    '　·　农历' +
-    lunar +
-    '　·　' +
-    terms[(term + 23) % 24]
-  );
+  return [h < 6 ? '夜深了' : h < 12 ? '早安' : h < 18 ? '午安' : '晚上好', '农历' + lunar, terms[(term + 23) % 24]];
 }
 const lines: Record<string, string[]> = {
   zhuangzi: [
@@ -72,7 +66,7 @@ export function HomeView() {
     if (document.fonts) {
       await Promise.allSettled([
         document.fonts.load('600 1em "Noto Serif SC"', [c.title, c.book_title, c.division].join(' ')),
-        document.fonts.load('400 1em "Noto Serif SC"', season + p.original.slice(0, 48)),
+        document.fonts.load('400 1em "Noto Serif SC"', season.join(' · ') + p.original.slice(0, 48)),
         document.fonts.load('400 1em "Noto Sans SC"', [c.book_title, c.title, p.section_title, '上次研读 · 第1节'].join(' ')),
       ]);
     }
@@ -105,7 +99,9 @@ export function HomeView() {
           alt=""
         />
         <div className="stack">
-          <div className="season">{data.season}</div>
+          <div className="season">{data.season.map((part, i) => (
+            <span key={i}>{i > 0 && '·　'}{part}</span>
+          ))}</div>
           <h1>
             {c.title.replace(/（[^）]*章）$/, '')}{' '}
             <i className="seal book-seal">{data.last_book?.title || c.book_title}</i>

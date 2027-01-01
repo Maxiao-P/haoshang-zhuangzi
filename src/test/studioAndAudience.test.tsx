@@ -424,6 +424,6 @@ it('口语润色拒绝夹带改过标点的本机译文片段', async () => {
   render(<TranslateStudio passageId="p" />);
   fireEvent.click(await screen.findByText('合上参考，用自己的话说 →'));
   fireEvent.change(await screen.findByLabelText('我的白话'), { target: { value: '这里的大海里 有一条鱼叫做鲲' } });
-  fireEvent.click(screen.getByText('帮我说得更口语自然'));
+  await act(async () => { fireEvent.click(screen.getByText('帮我说得更口语自然')); });
   expect(invoke.mock.calls.some(([cmd]) => cmd === 'invoke_ai_assistant')).toBe(false);
 });

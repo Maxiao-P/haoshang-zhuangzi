@@ -76,6 +76,18 @@ it('静读保留卷轴节点和两栏各自状态，输入时不抢快捷键', a
   expect(screen.getByText('展开目录')).toBeVisible();
 });
 
+it('窄屏静读时收起伴读入口，退出后可打开抽屉', async () => {
+  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('1360') }));
+  await reader();
+  fireEvent.keyDown(window, { key: 'f' });
+  expect(screen.queryByText('打开伴读')).toBeNull();
+  fireEvent.keyDown(window, { key: 'Escape' });
+  const button = await screen.findByText('打开伴读');
+  expect(button).toHaveAttribute('aria-haspopup', 'dialog');
+  await act(async () => { fireEvent.click(button); });
+  expect(button).toHaveAttribute('aria-expanded', 'true');
+});
+
 async function reader() {
   const { container } = render(<ReaderView chapter="ch_01" />);
   await screen.findByText('第 1 节 · 北冥有鱼');

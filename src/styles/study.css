@@ -2458,12 +2458,9 @@ textarea {
   margin-left: -8px;
 }
 .reader .companion-open {
-  position: fixed;
-  bottom: 16px;
-  right: 18px;
-  max-width: calc(100vw - 36px);
-  z-index: 5;
-  box-shadow: var(--shadow-popover);
+  justify-self: end;
+  margin: 6px 18px;
+  max-width: calc(100% - 36px);
   font-size: var(--text-small);
 }
 .companion-open span {
@@ -2475,10 +2472,13 @@ textarea {
   width: min(460px, 96vw);
   max-width: 96vw;
 }
-@media (width < 1360px) {
-  .reading-roll {
-    padding-bottom: 88px;
+@media (940px < width < 1360px) {
+  .reader:has(.companion-open) {
+    display: grid;
+    grid-template: minmax(0, 1fr) auto / auto minmax(0, 1fr);
   }
+  .reader > aside { grid-row: 1 / -1; }
+  .reader .reading-roll { min-height: 0; }
 }
 @media (max-width: 940px) {
   .app-shell:has(.page-reader) {
@@ -2925,14 +2925,17 @@ button, summary, [role='button'] {
 .home .season {
   display: flex;
   align-items: center;
-  gap: 16px;
   color: var(--ochre);
   font: 500 var(--text-ui)/1.6 var(--font-serif);
   letter-spacing: .08em;
+  flex-wrap: wrap;
+  gap: 0 .65em;
 }
+.home .season span { white-space: nowrap; }
 .season::after {
   content: '';
-  width: 6em;
+  flex: 1 1 0;
+  max-width: 6em;
   height: 1px;
   background: linear-gradient(90deg, var(--border-strong), transparent);
 }

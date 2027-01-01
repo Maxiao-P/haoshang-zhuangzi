@@ -640,8 +640,10 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
           <>
             <B
               className="companion-open"
+              aria-haspopup="dialog"
+              aria-expanded={drawer}
               icon={PanelRight}
-              kind="primary"
+              kind="secondary"
               onClick={() => showDrawer(true)}
             >
               打开伴读{' '}
