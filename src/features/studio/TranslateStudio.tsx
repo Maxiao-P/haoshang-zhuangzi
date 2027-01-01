@@ -300,7 +300,9 @@ function Desk({
               void pointsDraft.flush();
             }}
           >
-            {pointsDraft.status !== '已自动保存 ✓' ? pointsDraft.status : status}
+            {status === '保存失败，点击重试' || pointsDraft.status === '已自动保存 ✓'
+              ? status
+              : pointsDraft.status}
           </B>
           <B
             icon={Plus}

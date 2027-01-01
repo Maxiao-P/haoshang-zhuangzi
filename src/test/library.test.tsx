@@ -207,6 +207,7 @@ it('手记和全局搜索按书过滤，命中项可跳转到对应原文', asyn
   expect(screen.getByText(/出自 · 《论语·学而》/)).toBeVisible();
   expect(invoke).toHaveBeenCalledWith('list_notes', { filter: { book_id: 'lunyu' } });
   fireEvent.click(screen.getByText('搜索'));
+  expect(screen.getByText('从一句原文开始')).toBeVisible();
   fireEvent.change(screen.getByLabelText('关键词'), { target: { value: '学' } });
   fireEvent.click(within(await screen.findByLabelText('按典籍搜索')).getByText('论语'));
   const hit = await screen.findByText('《论语·学而》 · 学而时习之');

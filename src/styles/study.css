@@ -3224,7 +3224,7 @@ button, summary, [role='button'] {
   min-height: min(320px, 60dvh);
   gap: 14px;
 }
-.search-body > :not(.canon-results) { flex: none; }
+.search-body > :not(.canon-results, .search-prompt) { flex: none; }
 .search-body .canon-search { font-size: var(--text-plain); caret-color: var(--accent); }
 .book-filter, .quick-sheet .note-kinds { gap: 6px; }
 .book-filter button, .quick-sheet .note-kinds .btn {
@@ -3246,8 +3246,25 @@ button, summary, [role='button'] {
 @media (hover: hover) and (pointer: fine) {
   .book-filter button:hover { border-color: var(--accent-border); color: var(--accent); }
 }
+.search-prompt {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  justify-items: center;
+  align-content: safe center;
+  gap: 10px;
+  color: var(--text-secondary);
+  font-size: var(--text-small);
+}
+.search-prompt svg { color: var(--accent); stroke-width: 1.4; }
+.search-prompt strong {
+  font: 500 var(--text-plain)/1.6 var(--font-serif);
+  color: var(--text-primary);
+}
 .canon-results {
   flex: 1;
+  overflow-wrap: anywhere;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
@@ -3262,7 +3279,10 @@ button, summary, [role='button'] {
   border-radius: var(--radius-sm);
   scroll-margin-block: 4px;
 }
-.canon-results [aria-selected='true'] { background: var(--accent-soft); }
+.canon-results [aria-selected='true'] {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 var(--accent);
+}
 .canon-results svg { position: absolute; right: 14px; top: calc(50% - 9px); color: var(--accent); }
 .hit-source {
   display: block;

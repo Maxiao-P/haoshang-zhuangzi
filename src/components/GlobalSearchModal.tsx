@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { CornerDownLeft } from 'lucide-react';
+import { CornerDownLeft, BookOpen, SearchX } from 'lucide-react';
 import { B, Modal, useLoad, workTitle, useNav, formatNoteSource, fail, type Route } from '../lib/ui';
 import { callCommand } from '../lib/tauriApi';
 import type { Search } from '../types/contracts';
@@ -148,7 +148,15 @@ export function GlobalSearchModal({ close }: { close: () => void }) {
             ))}
           </div>
         )}
+        {(!query || (result && !rows.length)) && (
+          <div className="search-prompt" role="status">
+            {query ? <SearchX aria-hidden /> : <BookOpen aria-hidden />}
+            <strong>{query ? '没找到相符的内容' : bookId ? '在《' + books?.find(b => b.id === bookId)?.title + '》中查找' : '从一句原文开始'}</strong>
+            <span>{query ? '试试只搜其中几个字，或换一个关键词。' : '可查找原文、我的白话、手记和课件。'}</span>
+          </div>
+        )}
         <div
+          hidden={!query || (!!result && !rows.length)}
           className="canon-results"
           role="listbox"
           aria-label="搜索结果"
@@ -173,7 +181,7 @@ export function GlobalSearchModal({ close }: { close: () => void }) {
         </div>
         <footer className="row between">
           <span role="status">
-            {result ? (rows.length ? '共 ' + rows.length + ' 条' : '没找到相符的内容，试试只搜其中几个字。') : ''}
+            {rows.length ? '共 ' + rows.length + ' 条' : ''}
           </span>
           {result && !rows.length ? (
             <B kind="soft" onClick={() => {
