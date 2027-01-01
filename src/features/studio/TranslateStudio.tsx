@@ -1,6 +1,7 @@
+import { DraftHistory } from './DraftHistory';
 import { registerPendingSave } from '../../lib/saveCoordinator';
 import { Fragment, useState, useRef, useEffect } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, Plus, BookOpen, History, Save, RotateCcw } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Plus, BookOpen, Save } from 'lucide-react';
 import { formatPassageTitle } from '../reader/useReadingAnchor';
 import {
   B,
@@ -64,12 +65,6 @@ export function TranslateStudio({
     pending
   );
 }
-const origins: Record<string, string> = {
-  manual: '自己写的',
-  autosave: '自动保存',
-  ai_polish: '采用 AI 建议',
-  restore: '恢复旧版',
-};
 function speakingEstimate(text: string) {
   const count = text.match(/[\p{L}\p{N}]/gu)?.length ?? 0;
   if (!count) return '';
@@ -420,30 +415,9 @@ function Desk({
               标记已定稿
             </label>
 
-            <details className="draft-history">
-              <summary>
-                <History size={18} /> 以前的我怎么理解
-              </summary>
-              {!versions.length && <p>写下白话后，这里会留下每一版。</p>}
-              {versions.map((v) => (
-                <article key={v.id} className="wash">
-                  <strong>
-                    {new Date(v.created_at).toLocaleString()} ·{' '}
-                    {origins[v.origin_type] ?? v.origin_type}
-                  </strong>
-                  <p>{v.change_note}</p>
-                  <p className="prose">{v.content}</p>
-                  <B
-                    icon={RotateCcw}
-                    onClick={() =>
-                      change(v.content, v.is_finalized, 'restore', '恢复于 ' + v.created_at, value)
-                    }
-                  >
-                    恢复旧版
-                  </B>
-                </article>
-              ))}
-            </details>
+            <DraftHistory versions={versions} value={value} final={final}
+              restore={v => change(v.content, v.is_finalized, 'restore', '恢复于 ' + v.created_at, value)}
+            />
             <header className="reflection">
               <h2>我的体会与生活案例</h2>
               <p>和今天的生活联系起来</p>

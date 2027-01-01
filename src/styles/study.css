@@ -3660,3 +3660,14 @@ button, summary, [role='button'] {
   margin: 0;
   background: repeating-linear-gradient(transparent 0 calc(1.9em - 1px), var(--border-subtle) 0 1.9em);
 }
+
+.collation {
+  padding-block: 16px;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+}
+.collation select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+.collation .prose { white-space: pre-wrap; margin-top: 6px; }
+.collation > div + div { border-top: 1px solid var(--hairline); padding-top: 12px; }
+.collation del { color: var(--seal); text-decoration: underline dotted; text-underline-offset: .24em; }
+.collation ins { color: var(--accent); background: var(--accent-soft); text-underline-offset: .24em; }
