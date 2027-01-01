@@ -395,3 +395,35 @@ it('学员翻页区分方向，遮屏保留扁舟图层并立即移除正文', a
   expect(boat).toHaveAttribute('aria-hidden', 'true');
   expect(turn()).toBe('first');
 });
+
+it('笺批可另存本节私人手记，并追加要点，不能重复采纳', async () => {
+  invoke.mockImplementation(async (cmd) => {
+    if (cmd === 'get_passage_studio') return studio;
+    if (cmd === 'invoke_ai_assistant') return { ok: true, content: '鲲是大鱼' };
+    if (cmd === 'upsert_note') return { id: 'new' };
+    return [];
+  });
+  render(<TranslateStudio passageId="p" />);
+  fireEvent.click(await screen.findByText('合上参考，用自己的话说 →'));
+  fireEvent.click(await screen.findByText('帮我解释字词'));
+  fireEvent.click(await screen.findByText('存为手记'));
+  expect(await screen.findByText('已存手记')).toBeDisabled();
+  expect(invoke).toHaveBeenCalledWith('upsert_note', { input: expect.objectContaining({
+    passage_id: 'p', tags: ['AI 助教'], content: '鲲是大鱼', in_weekly_basket: false,
+  }) });
+  fireEvent.click(screen.getByText('添入要点'));
+  expect(screen.getByText('已添入要点')).toBeDisabled();
+  expect(screen.getAllByText(/鲲是大鱼/).length).toBeGreaterThan(1);
+});
+
+it('口语润色拒绝夹带改过标点的本机译文片段', async () => {
+  invoke.mockImplementation(async (cmd) => cmd === 'get_passage_studio' ? {
+    ...studio, builtin_references: [{ id: 'private', kind: 'scholar_translation',
+      ai_allowed: false, content: '北方的大海里，有一条鱼叫做鲲。', annotations: [] }],
+  } : []);
+  render(<TranslateStudio passageId="p" />);
+  fireEvent.click(await screen.findByText('合上参考，用自己的话说 →'));
+  fireEvent.change(await screen.findByLabelText('我的白话'), { target: { value: '这里的大海里 有一条鱼叫做鲲' } });
+  fireEvent.click(screen.getByText('帮我说得更口语自然'));
+  expect(invoke.mock.calls.some(([cmd]) => cmd === 'invoke_ai_assistant')).toBe(false);
+});

@@ -3712,3 +3712,33 @@ button, summary, [role='button'] {
 .wechat-copy p { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .group-message .row { margin-top: 10px; color: var(--text-muted); }
 @media print { .group-message { display: none !important; } }
+
+.study-slip {
+  block-size: clamp(330px, 52vh, 560px);
+  padding: 16px 18px;
+  background: var(--bg-elevated);
+  border-inline-start: 3px double var(--accent-border);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--shadow-ink) 6%, transparent);
+  overflow: auto;
+  gap: 10px;
+}
+.study-slip strong, .slip-body small { color: var(--ochre); }
+.slip-body {
+  overflow: auto;
+  flex: 1 0 120px;
+  white-space: pre-wrap;
+  font: var(--text-plain)/1.95 var(--reading-font);
+  padding-inline-end: 8px;
+}
+.slip-body details, .slip-body small { font: var(--text-small)/1.8 var(--ui-font); }
+.slip-body details { color: var(--text-secondary); }
+.ink-wait {
+  display: block;
+  height: 2px;
+  background: linear-gradient(90deg, var(--accent), transparent);
+  transform-origin: left;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ink-wait { animation: wet-ink 1.8s var(--ease-out) both; }
+  @keyframes wet-ink { from { transform: scaleX(.05); opacity: .4; } }
+}

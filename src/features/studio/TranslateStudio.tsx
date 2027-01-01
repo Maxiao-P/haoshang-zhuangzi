@@ -443,6 +443,16 @@ function Desk({
               original={p.original}
               entries={entries}
               value={value}
+              append={(text) => remember([memo, text].filter(Boolean).join('\n\n'))}
+              saveNote={async (content) => {
+                await callCommand('upsert_note', {
+                  input: {
+                    passage_id: passageId, title: '助教笺批', note_type: 'insight',
+                    tags: ['AI 助教'], content, in_weekly_basket: false,
+                  },
+                });
+                notes.reload();
+              }}
               adopt={(v) => change(v, false, 'ai_polish', 'AI 口语建议', value)}
             />
           </section>
