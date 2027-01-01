@@ -320,8 +320,8 @@ it('合并的大幅滚轮逐帧跟进，只为稳定后的末节读取手记', a
   }
   expect(document.querySelector('.companion-copy h3')).toHaveTextContent('第 1 节');
   await waitFor(() => expect(document.querySelector('.companion-copy h3')).toHaveTextContent('第 6 节'));
-  expect(invoke.mock.calls.filter(([name]) => name === 'list_notes')
-    .map(([, args]) => args.filter.passage_id)).toEqual(['ch_01_p001', 'ch_01_p006']);
+  await waitFor(() => expect(invoke.mock.calls.filter(([name]) => name === 'list_notes')
+    .map(([, args]) => args.filter.passage_id)).toEqual(['ch_01_p001', 'ch_01_p006']));
 });
 
 it('跳转中途忽略旧 scrollend，滚轮可立即接管，静止后无 scrollend 也会解锁', async () => {

@@ -54,6 +54,23 @@ beforeEach(() => {
 });
 afterEach(() => localStorage.removeItem('haoshang.studio.referenceTab'));
 
+it('在体会栏按 Ctrl+S 只提交一次手记，空白、输入法和长按不误交', async () => {
+  render(<TranslateStudio passageId="p" />);
+  fireEvent.click(await screen.findByText('宽屏三栏'));
+  const note = await screen.findByLabelText('手记内容');
+  const save = { ctrlKey: true, key: 's' };
+  const writes = () => invoke.mock.calls.filter(([cmd]) => cmd === 'upsert_note');
+  fireEvent.keyDown(note, save);
+  fireEvent.change(note, { target: { value: '读至此处' } });
+  fireEvent.keyDown(note, { ...save, isComposing: true });
+  fireEvent.keyDown(note, { ...save, repeat: true });
+  expect(writes()).toHaveLength(0);
+  fireEvent.keyDown(note, save);
+  await waitFor(() => expect(note).toHaveValue(''));
+  expect(writes()).toHaveLength(1);
+  expect(writes()[0][1].input.content).toBe('读至此处');
+});
+
 it('连续切节等待白话和要点，失败或体会未保存留在原节，保留书写布局与书签', async () => {
   const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   let failed = true;

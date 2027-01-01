@@ -103,7 +103,7 @@ export function App() {
         }
         if (['studio', 'slides'].includes(route.page))
           void flushAllPendingSaves()
-            .then(() => toast('已保存'))
+            .then(() => toast(route.page === 'studio' ? '白话与要点已保存' : '已保存'))
             .catch(fail);
       }
       if (key === 'k') {

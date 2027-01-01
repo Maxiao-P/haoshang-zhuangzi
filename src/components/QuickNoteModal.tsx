@@ -56,8 +56,20 @@ export function NoteForm({
     <form
       inert={busy}
       className={inline ? 'stack note-form' : 'stack note-form quick-sheet'}
+      onKeyDown={(e) => {
+        if (!inline || !(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 's') return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (busy || e.repeat || e.nativeEvent.isComposing || e.keyCode === 229) return;
+        if (!content.trim()) {
+          toast('请先写下手记内容');
+          return;
+        }
+        e.currentTarget.requestSubmit();
+      }}
       onSubmit={(e) => {
         e.preventDefault();
+        if (busy || !content.trim()) return;
         run(async () => {
           const n = await callCommand('upsert_note', {
             input: {
@@ -131,7 +143,7 @@ export function NoteForm({
           <input type="checkbox" checked={basket} onChange={(e) => toggle(e.target.checked)} />
           {inline ? '顺手' : ''}放进本周备课篮
         </label>
-        <B type="submit" icon={Save} kind="primary" disabled={busy || !content.trim()}>
+        <B type="submit" title="保存手记（Ctrl+S）" icon={Save} kind="primary" disabled={busy || !content.trim()}>
           保存手记
         </B>
       </div>
