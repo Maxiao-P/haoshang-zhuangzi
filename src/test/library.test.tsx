@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { NotesView } from '../features/notes/NotesView';
@@ -354,6 +354,29 @@ it('Ctrl+K 字面高亮四组结果，方向键跨组，输入法确认不跳转
   fireEvent.keyDown(input, { key: 'Enter' });
   expect(screen.queryByRole('dialog')).toBeNull();
   await waitFor(() => expect(invoke).toHaveBeenCalledWith('get_passage_studio', { passageId: 'lunyu_01_p001' }));
+});
+
+it('中文组词期间不查库，搜索失败可保留原词重试', async () => {
+  let count = 0;
+  invoke.mockImplementation(async (cmd: keyof Commands, args) => {
+    if (cmd === 'global_search' && ++count === 1) throw new Error('暂时不可用');
+    return previewCommand(cmd, args);
+  });
+  render(<App />);
+  await screen.findByLabelText('书房藏书');
+  fireEvent.keyDown(window, { ctrlKey: true, key: 'k' });
+  const input = screen.getByLabelText('关键词');
+  fireEvent.compositionStart(input);
+  fireEvent.change(input, { target: { value: 'xiao' } });
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 180)); });
+  expect(count).toBe(0);
+  fireEvent.change(input, { target: { value: '逍遥' } });
+  fireEvent.compositionEnd(input);
+  fireEvent.click(await screen.findByText('重新搜索'));
+  expect(input).toHaveValue('逍遥');
+  expect(input).toHaveFocus();
+  await screen.findAllByRole('option');
+  expect(count).toBe(2);
 });
 
 it('本周只挑几则，预览和剪贴板逐字一致，不动篮内外手记', async () => {

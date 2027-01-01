@@ -71,6 +71,9 @@ export function GlobalSearchModal({ close }: { close: () => void }) {
   const [bookId, setBook] = useState('');
   const [q, set] = useState('');
   const [result, show] = useState<Search>();
+  const [composing, setComposing] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, retry] = useState(0);
   const [active, select] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -80,18 +83,26 @@ export function GlobalSearchModal({ close }: { close: () => void }) {
     let current = true;
     show(undefined);
     select(0);
-    if (query)
+    setFailed(false);
+    if (!query || composing) return;
+    // Each request scans the local library. Skip intermediate IME and typing events.
+    const timer = window.setTimeout(() => {
       callCommand('global_search', { query, bookId: bookId || undefined })
         .then((r) => {
           if (current) show(r);
         })
         .catch((error) => {
-          if (current) fail(error);
+          if (current) {
+            setFailed(true);
+            fail(error);
+          }
         });
+    }, 120);
     return () => {
+      window.clearTimeout(timer);
       current = false;
     };
-  }, [query, bookId]);
+  }, [query, bookId, composing, attempt]);
 
   const rows = useMemo(() => (result && query ? searchRows(result, query) : []), [result, query]);
   useLayoutEffect(() => {
@@ -129,6 +140,8 @@ export function GlobalSearchModal({ close }: { close: () => void }) {
           aria-autocomplete="list"
           aria-activedescendant={rows[active] ? 'hit-' + active : undefined}
           placeholder="输入篇名、字句或关键词"
+          onCompositionStart={() => setComposing(true)}
+          onCompositionEnd={() => setComposing(false)}
           value={q}
           onChange={(e) => set(e.target.value)}
         />
@@ -148,7 +161,16 @@ export function GlobalSearchModal({ close }: { close: () => void }) {
             ))}
           </div>
         )}
-        {(!query || (result && !rows.length)) && (
+        {failed && (
+          <div className="search-prompt" role="status">
+            <strong>暂时无法搜索</strong>
+            <B kind="soft" onClick={() => {
+              retry(n => n + 1);
+              input.current?.focus();
+            }}>重新搜索</B>
+          </div>
+        )}
+        {!failed && (!query || (result && !rows.length)) && (
           <div className="search-prompt" role="status">
             {query ? <SearchX aria-hidden /> : <BookOpen aria-hidden />}
             <strong>{query ? '没找到相符的内容' : bookId ? '在《' + books?.find(b => b.id === bookId)?.title + '》中查找' : '从一句原文开始'}</strong>
@@ -156,7 +178,8 @@ export function GlobalSearchModal({ close }: { close: () => void }) {
           </div>
         )}
         <div
-          hidden={!query || (!!result && !rows.length)}
+          hidden={failed || !query || (!!result && !rows.length)}
+          aria-busy={!!query && !result && !failed && !composing}
           className="canon-results"
           role="listbox"
           aria-label="搜索结果"
