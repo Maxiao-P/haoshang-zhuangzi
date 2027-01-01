@@ -119,6 +119,11 @@ textarea {
 }
 .brand-mark .emblem {
   width: 54px;
+  height: 46px;
+  object-fit: contain;
+}
+[data-theme='night_ink'] .brand-mark .emblem {
+  filter: brightness(2.8) saturate(.45);
 }
 
 .stack {

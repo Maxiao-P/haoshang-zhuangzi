@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { Search, PenLine, Settings } from 'lucide-react';
 import { pages, useNav, B, type Page } from '../lib/ui';
 import { useUpdateStore } from '../stores/useUpdateStore';
-import { InkFishEmblem } from './InkFishEmblem';
+import haoliangFish from '../assets/art/haoliang-fish.png';
 export function TopNav({ page }: { page: Page }) {
   const { go, open } = useNav();
   const previousPage = useRef(page);
@@ -39,7 +39,7 @@ export function TopNav({ page }: { page: Page }) {
   return (
     <header className="top-nav">
       <button className="brand-mark" onClick={() => go({ page: 'home' })}>
-        <InkFishEmblem />
+        <img className="emblem" src={haoliangFish} alt="" draggable={false} />
         <span className="brand-name">濠上</span>
       </button>
       <nav aria-label="书房导航" ref={links} className="nav-links">
