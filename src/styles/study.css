@@ -3708,3 +3708,7 @@ button, summary, [role='button'] {
     @starting-style { opacity: .45; transform: translateX(10px); }
   }
 }
+
+.wechat-copy p { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.group-message .row { margin-top: 10px; color: var(--text-muted); }
+@media print { .group-message { display: none !important; } }

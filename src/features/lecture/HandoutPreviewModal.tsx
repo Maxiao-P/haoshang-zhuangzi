@@ -1,7 +1,9 @@
+import { copyText } from '../../lib/copyText';
 import { useState, useRef } from 'react';
 import { Copy, FolderOpen, ImageDown, Printer } from 'lucide-react';
 import { Modal, useLoad, B, toast, useTask } from '../../lib/ui';
 import {
+  groupMessage,
   blockTypeLabel,
   filterPublicBlocks,
   formatWeChatHandoutText,
@@ -80,6 +82,14 @@ export function HandoutPreviewModal({
   const pub = filterPublicBlocks(data.blocks),
     blocked = data.blocked_matches.length > 0,
     disabled = busy || blocked;
+  const completed = original.status === 'completed';
+  const label = completed ? '课后回顾' : '课前预告';
+  const message = groupMessage(data, completed);
+  function copy(text: string) {
+    run(async () => {
+      toast(await copyText(text) ? '已复制到剪贴板' : '复制未成功，请在预览中选中文字复制');
+    });
+  }
   return (
     <Modal title="学员讲义" close={close}>
       <AuditNotice report={data} />
@@ -88,12 +98,7 @@ export function HandoutPreviewModal({
           icon={Copy}
           kind="primary"
           disabled={disabled}
-          onClick={() =>
-            run(async () => {
-              await navigator.clipboard.writeText(formatWeChatHandoutText(lesson, pub));
-              toast('已复制到剪贴板');
-            })
-          }
+          onClick={() => copy(formatWeChatHandoutText(lesson, pub))}
         >
           一键复制微信群文字
         </B>
@@ -120,6 +125,18 @@ export function HandoutPreviewModal({
         </B>
         {path && <SavedExport path={path} />}
       </div>
+      {message && (
+        <details className="wechat-copy group-message">
+          <summary>微信群 · {label}</summary>
+          <p className="prose">{message}</p>
+          <div className="row between">
+            <small>仅含公开内容 · {Array.from(message).length} 字符</small>
+            <B icon={Copy} kind="soft" disabled={disabled} onClick={() => copy(message)}>
+              复制{label}
+            </B>
+          </div>
+        </details>
+      )}
       {!blocked && (
         <details className="wechat-copy">
           <summary>预览微信群文字</summary>

@@ -365,6 +365,7 @@ it('公开审核命中后禁用文字、长图与打印，不渲染原始讲义'
   expect(screen.getByText(/隐藏 2 页/)).toBeVisible();
   for (const label of [/一键复制/, /PNG/, /A4/]) expect(screen.getByText(label)).toBeDisabled();
   expect(document.querySelector('.handout-print-root')).toBeNull();
+  expect(screen.queryByText(/课前预告|课后回顾/)).toBeNull();
 });
 it('微信和预览只取审核结果', async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
@@ -648,4 +649,29 @@ it('Alt 调序先保存讲师备注，移动后仍选中原页', async () => {
   const calls = invoke.mock.calls.map(([k]) => k);
   expect(calls.filter(k => ['upsert_lesson_block', 'reorder_lesson_blocks'].includes(k)))
     .toEqual(['upsert_lesson_block', 'reorder_lesson_blocks']);
+});
+
+it.each(['draft', 'completed'] as const)('微信群短笺按课程状态生成且只取公开问题 %s', async status => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  invoke.mockResolvedValue({
+    title: '逍遥游', goal: '从小与大说起', share_date: '2027-01-01',
+    blocks: [
+      { ...base, block_type: 'question', priority: 'next_time', content: '留待下周' },
+      { ...base, block_type: 'question', show_in_handout: false, content: '私密问题' },
+      { ...base, block_type: 'question', content: '谁更自在？' },
+    ],
+    hidden_count: 2, blocked_matches: [],
+  });
+  render(<HandoutPreviewModal {...detail} lesson={{ ...detail.lesson, status }} close={() => {}} />);
+  const label = status === 'draft' ? '课前预告' : '课后回顾';
+  fireEvent.click(await screen.findByText('微信群 · ' + label));
+  fireEvent.click(screen.getByText('复制' + label));
+  await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+  const text = writeText.mock.calls[0][0];
+  expect(text).toBe(document.querySelector('.group-message p')?.textContent);
+  expect(text).toContain('2027-01-01（周五）');
+  expect(text).toContain('谁更自在？');
+  expect(text).not.toMatch(/私密|下周|秋水/);
+  expect(invoke.mock.calls.map(([cmd]) => cmd)).toEqual(['get_audited_handout']);
 });

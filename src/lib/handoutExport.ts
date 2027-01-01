@@ -1,6 +1,6 @@
 import { callCommand, isTauriRuntime } from './tauriApi';
 import { toPng } from 'html-to-image';
-import type { Lesson, LinkedBlock, PublicBlock } from '../types/contracts';
+import type { AuditedPublicLesson, Lesson, LinkedBlock, PublicBlock } from '../types/contracts';
 
 export function isPublicBlock(
   block: Pick<LinkedBlock, 'priority' | 'block_type' | 'show_in_handout'>,
@@ -120,4 +120,25 @@ export async function exportHandoutLongImage(
   a.click();
   document.body.removeChild(a);
   return '';
+}
+
+export function groupMessage(report: AuditedPublicLesson, completed: boolean) {
+  if (report.blocked_matches.length) return '';
+  const date = report.share_date.trim();
+  const day = new Date(date + 'T00:00:00Z');
+  const weekday = Number.isNaN(day.valueOf()) ? '' : '（周' + '日一二三四五六'[day.getUTCDay()] + '）';
+  const question = filterPublicBlocks(report.blocks)
+    .find(b => b.block_type === 'question' && b.content.trim())?.content;
+  const short = (text: string) => {
+    const chars = Array.from(text.trim().replace(/\s+/g, ' '));
+    return chars.length <= 80 ? chars.join('') : chars.slice(0, 79).join('') + '…';
+  };
+  return [
+    (completed ? '共读回顾' : '共读预告') + '｜' + report.title.trim(),
+    date && date + weekday,
+    report.goal.trim() && (completed ? '这一课，我们读到' : '这次一起读') + '：' + short(report.goal),
+    question && '一起想一想：' + short(question),
+    completed ? '读完之后，哪一句还留在你心里？欢迎在群里聊聊。'
+      : '欢迎带着自己的故事来，一起读，一起聊。',
+  ].filter(Boolean).join('\n\n');
 }
