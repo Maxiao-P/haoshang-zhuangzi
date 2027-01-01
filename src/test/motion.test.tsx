@@ -49,3 +49,19 @@ it('导航复用同一条游墨，切页、进入化译和调整窗口后跟随�
   expect(container.querySelector('.nav-ink')).toBe(ink);
   expect(ink.style.transform).toBe('translateX(118.25px) scaleX(0.945)');
 });
+
+import { readFileSync } from 'node:fs';
+const study = readFileSync('src/styles/study.css', 'utf8');
+const globalStyles = readFileSync('src/styles/global.css', 'utf8');
+const shelf = readFileSync('src/features/shelf/bookshelf.css', 'utf8');
+
+it('书房和常用页面立即可读，书封不再随悬停放大', () => {
+  expect(study).not.toMatch(/--delay-(middle|shelf)|\.app-main > :is\(\.reader[^{}]*?\{[^}]*--enter/);
+  expect(study).not.toContain('.shelf-cover:hover .cover-frame > *');
+  expect(study).not.toContain("summary, [role='button']):active");
+});
+
+it('三套主题共用的样式无常驻合成提示或全属性过渡，并尊重减少动效', () => {
+  expect([study, shelf, globalStyles].join('\n')).not.toMatch(/will-change\s*:|transition\s*:\s*all\b/i);
+  expect(globalStyles).toMatch(/prefers-reduced-motion: reduce[\s\S]*animation: none !important/);
+});

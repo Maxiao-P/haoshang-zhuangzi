@@ -147,9 +147,9 @@ export function NotesView({ id }: { id?: string }) {
         {!data || error ? (
           pending
         ) : !notes.length ? (
-          <div className="empty">
+          <div className="empty" role="status">
             <img
-              width="280"
+              width="280" height="280"
               src={type === 'basket' && !q ? ART.emptyBasket : ART.emptyFish}
               alt=""
             />

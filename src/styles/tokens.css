@@ -156,13 +156,9 @@
   --dur-enter: 220ms;
   --dur-turn: 240ms;
   --dur-surface: 250ms;
-  --dur-home: 260ms;
   --dur-mask: 280ms;
   --dur-slide: 300ms;
   --dur-drawer: 320ms;
-  --delay-none: 0ms;
-  --delay-middle: 55ms;
-  --delay-shelf: 105ms;
   --transition-fast: var(--dur-feedback) ease;
 }
 

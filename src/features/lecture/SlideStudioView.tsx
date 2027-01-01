@@ -431,7 +431,7 @@ function Editor({ detail }: { detail: LessonDetail }) {
               </label>
             </div>
           ) : (
-            <div className="empty">
+            <div className="empty" role="status">
               <p>从一段原文或一个想和大家聊的问题开始吧。</p>
               <B kind="primary" onClick={() => open('add')}>
                 选择第一页版式

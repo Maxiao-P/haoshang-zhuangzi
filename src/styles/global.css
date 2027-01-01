@@ -527,7 +527,7 @@ input, textarea, [contenteditable] { caret-color: var(--accent); }
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background-color: color-mix(in srgb, var(--text-secondary) 32%, transparent);
+  background-color: color-mix(in srgb, var(--text-secondary) 46%, transparent);
   border-radius: 999px;
   border: 2px solid transparent;
   background-clip: content-box;

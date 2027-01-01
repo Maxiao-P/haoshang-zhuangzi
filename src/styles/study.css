@@ -688,7 +688,7 @@ textarea {
 .rule:after {
   content: '';
   height: 1px;
-  background: var(--border-strong);
+  background: linear-gradient(90deg, var(--border-strong), transparent);
   flex: 1;
 }
 .shelf {
@@ -1757,8 +1757,8 @@ textarea {
 [data-theme='night_ink'] .bookmarks small {
   background: color-mix(in srgb, var(--bg-paper) 89%, transparent);
 }
-.journal .empty img { mix-blend-mode: multiply; }
-[data-theme='night_ink'] .journal .empty img {
+.empty img { mix-blend-mode: multiply; }
+[data-theme='night_ink'] .empty img {
   filter: var(--silver-ink);
   mix-blend-mode: screen;
 }
@@ -2590,9 +2590,9 @@ textarea {
 .shelf .seal {
   vertical-align: middle;
   font-size: 14px;
-  color: #fff8ed;
-  background-color: #a63d30;
-  border-color: #9e372b;
+  color: var(--bg-elevated);
+  background-color: var(--seal);
+  border-color: var(--seal);
 }
 .shelf article > .btn {
   font-size: var(--text-small);
@@ -2695,7 +2695,7 @@ button, summary, [role='button'] {
   overflow: hidden;
 }
 .chapter-thumb img { display: block; }
-.bookmarks button, .preview, .shelf-cover, .cover-frame {
+.bookmarks button, .preview, .shelf-cover {
   transition: transform var(--dur-enter) var(--ease-out);
 }
 @media (hover: hover) and (pointer: fine) {
@@ -2704,17 +2704,9 @@ button, summary, [role='button'] {
     border-color: var(--accent-border);
   }
   @media (prefers-reduced-motion: no-preference) {
-    .bookmarks img, .preview > *, .cover-frame > *, .chapter-row img {
-      transition: transform var(--dur-enter) var(--ease-out);
-    }
     .bookmarks button:hover, .preview:hover, .shelf-cover:hover {
       transform: translateY(-2px);
     }
-    .bookmarks button:hover img, .preview:hover > *, .shelf-cover:hover .cover-frame > * {
-      transform: scale(1.03);
-    }
-    .bookmarks button:nth-child(6):hover img { transform: scaleX(-1) scale(1.03); }
-    .chapter-row:hover img { transform: scale(1.04); }
     .passage-hint {
       transform: translateX(-4px);
       transition: opacity var(--dur-hint) var(--ease-out), transform var(--dur-hint) var(--ease-out);
@@ -2725,9 +2717,9 @@ button, summary, [role='button'] {
 @media (prefers-reduced-motion: no-preference) {
   .nav-ink[data-ready] { transition: transform var(--dur-turn) var(--ease-out); }
   .nav-item > span { transition: transform var(--dur-press) var(--ease-out); }
-  .nav-item:active > span { transform: scale(.97); }
+  .nav-item:active:not(:focus-visible) > span { transform: scale(.97); }
   .update-bar-fill { transition: transform var(--transition-fast); }
-  :is(button, summary, [role='button']):active:not(:disabled, .nav-item) {
+  .btn:active:enabled:not(:focus-visible, .steps .btn) {
     transform: scale(0.97);
     transition-duration: var(--dur-press);
   }
@@ -2770,16 +2762,6 @@ button, summary, [role='button'] {
   scrollbar-gutter: stable;
 }
 @media screen {
-  .app-main > :is(.reader, .journal, .hall, .translation, .bookshelf) {
-    --enter-from: none;
-    --enter-time: var(--dur-ui);
-  }
-  .home-bottom, .volumes {
-    --enter-time: var(--dur-home);
-    --enter-from: none;
-  }
-  .home-bottom { --enter-delay: var(--delay-middle); }
-  .volumes { --enter-delay: var(--delay-shelf); }
   @media (prefers-reduced-motion: no-preference) {
     .companion-copy {
       transition: opacity 140ms var(--ease-out);
@@ -2813,15 +2795,12 @@ button, summary, [role='button'] {
     transition: opacity var(--dur-ui) ease;
     @starting-style { opacity: 0; }
   }
-  .app-main > :is(.reader, .journal, .hall, .translation, .bookshelf),
-  .home-bottom, .volumes,
   .unfold, .more > div,
   .modal-backdrop:not([data-instant]) > .modal-panel, .drawer-panel,
   .toast-item, .slide[data-turn] {
     transition-property: opacity, transform;
     transition-duration: var(--enter-time, var(--dur-enter));
     transition-timing-function: var(--enter-ease, var(--ease-out));
-    transition-delay: var(--enter-delay, var(--delay-none));
     @starting-style {
       opacity: 0;
       transform: var(--enter-from, translateY(6px));
@@ -3783,4 +3762,26 @@ button, summary, [role='button'] {
 @media (min-width: 680px) {
   .deck-record { display: grid; grid-template-columns: 2fr 3fr; }
   .deck-record > :is(button, textarea, div, label:first-of-type) { grid-column: 1 / -1; }
+}
+
+.empty { text-align: center; line-height: 1.8; }
+.empty p { max-inline-size: 30em; text-wrap: pretty; }
+.empty img { height: auto; aspect-ratio: 1; }
+.empty:not(:has(img))::before {
+  content: '';
+  width: 6em;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent-border), transparent);
+}
+.tutor .rule::after { background: linear-gradient(90deg, var(--hairline), transparent); }
+.shelf-cover:active .cover-frame, .preview:active { box-shadow: var(--contact); }
+@media (max-width: 600px) {
+  .library .steps {
+    width: 100%;
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .library .lookup { width: 100%; }
+  .library .lookup input { flex: 1; }
 }

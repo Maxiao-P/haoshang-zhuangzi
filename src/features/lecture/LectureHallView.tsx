@@ -289,7 +289,7 @@ export function LectureHallView({ route }: { route?: Route }) {
           ))}
         </div>
         {list && !list.length && (
-          <div className="row">
+          <div className="empty" role="status">
             {q || filter ? (
               <>
                 <p className="quiet">没找到这份课件。可以换个词，或看看全部课件。</p>

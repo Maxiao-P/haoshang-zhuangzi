@@ -160,7 +160,7 @@ function Excerpts({
         {source.error || !items ? (
           source.pending
         ) : !items.length ? (
-          <div>
+          <div className="empty" role="status">
             <p className="quiet">
               {query.trim() ? '没找到这段素材，试试只搜几个字。'
                 : {
