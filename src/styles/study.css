@@ -2803,7 +2803,7 @@ button, summary, [role='button'] {
   }
   .toast-item {
     --enter-time: var(--dur-slide);
-    --enter-from: translateY(100%) scale(0.97);
+    --enter-from: translateY(12px) scale(0.985);
   }
   .slide[data-turn] {
     --enter-time: var(--dur-enter);
@@ -3696,3 +3696,15 @@ button, summary, [role='button'] {
 .brush-note strong { color: var(--seal); margin-right: .6em; }
 .brush-note .row { justify-content: space-between; gap: 2px; }
 .brush-note .btn { padding-inline: 6px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .toast-slot[aria-hidden='true'] .toast-item {
+    opacity: 0;
+    transform: translateY(8px) scale(.985);
+    transition-duration: 140ms;
+  }
+  .reader .companion > .companion-inner {
+    transition: opacity 180ms var(--ease-out), transform 220ms var(--ease-drawer);
+    @starting-style { opacity: .45; transform: translateX(10px); }
+  }
+}

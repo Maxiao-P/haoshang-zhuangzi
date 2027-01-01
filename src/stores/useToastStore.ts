@@ -19,12 +19,6 @@ export const useToastStore = create<ToastState>((set) => ({
   push: (message, action) => {
     const id = nextId++;
     set((s) => ({ items: [...s.items, { id, message, action }] }));
-    setTimeout(
-      () => {
-        set((s) => ({ items: s.items.filter((i) => i.id !== id) }));
-      },
-      action ? 5000 : 3200,
-    );
   },
   dismiss: (id) => set((s) => ({ items: s.items.filter((i) => i.id !== id) })),
 }));
