@@ -37,7 +37,7 @@ import { bookArt, chapterArt } from '../../assets/art/manifest';
 import { Annotations } from '../../components/Annotations';
 export { formatPassageTitle } from './useReadingAnchor';
 
-type Selection = { anchor: Anchor; rect: DOMRect };
+type Selection = { marks?: Annotation[]; anchor: Anchor; rect: DOMRect };
 const labels = { favorite: '喜欢', unclear: '没想明白', to_share: '想讲给大家' };
 function title(p: Pick<Passage, 'section_title' | 'original'>) {
   return formatPassageTitle(p.section_title, p.original);
@@ -89,11 +89,14 @@ const Section = memo(function Section({
     };
     document.addEventListener('pointerdown', outside);
     document.addEventListener('scroll', scroll, true);
-    document.addEventListener('keydown', hide);
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') hide();
+    };
+    document.addEventListener('keydown', escape);
     return () => {
       document.removeEventListener('pointerdown', outside);
       document.removeEventListener('scroll', scroll, true);
-      document.removeEventListener('keydown', hide);
+      document.removeEventListener('keydown', escape);
     };
   }, [sel]);
   const [menu, setMenu] = useState(false);
@@ -218,9 +221,27 @@ const Section = memo(function Section({
           </div>
         </div>
       )}
-      <RubyPassageText passage={p} onSelection={(anchor, rect) => select({ anchor, rect })} />
+      <RubyPassageText passage={p}
+        onMarks={(marks, rect) => select({ marks, anchor: marks[0], rect })}
+        onSelection={(anchor, rect) => select({ anchor, rect })} />
       {sel && (
         <ReadingPopover rect={sel.rect}>
+          {sel.marks ? sel.marks.map(a => (
+            <div key={a.id} className="brush-note">
+              <p><strong>{labels[a.mark_type]}</strong>「{a.selected_text}」</p>
+              <div className="row">
+                <B icon={PenLine} onClick={() => write(a.selected_text)}>写感悟</B>
+                <B icon={Plus} onClick={() => {
+                  select(undefined);
+                  basket(p.id, a.selected_text).then(reload).catch(fail);
+                }}>放入备课篮</B>
+                <B icon={X} onClick={() => {
+                  select(undefined);
+                  callCommand('delete_annotation', { id: a.id }).then(reload).catch(fail);
+                }}>取消标注</B>
+              </div>
+            </div>
+          )) : <>
           {(['favorite', 'unclear', 'to_share'] as const).map((m, i) => (
             <B
               key={m}
@@ -245,6 +266,7 @@ const Section = memo(function Section({
           >
             放入备课篮
           </B>
+          </>}
         </ReadingPopover>
       )}
       {p.interpretation?.content && (

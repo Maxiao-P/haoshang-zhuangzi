@@ -495,3 +495,16 @@ it('原节写感悟、编辑、搜索及从手记回到同一节', async () => {
   expect(document.querySelector('.passage[data-active=true]')).toHaveAttribute('id', 'ch_01_p002');
   expect(invoke.mock.calls.some(([cmd]) => cmd === 'get_passage_studio')).toBe(false);
 });
+
+it('点按原文眉批，能读回选句并单独取消', async () => {
+  const { parts } = await reader();
+  fireEvent.click(within(parts[0]).getByLabelText('更多操作'));
+  fireEvent.click(screen.getByText('喜欢本段'));
+  await waitFor(() => expect(parts[0].querySelector('[data-brush]')).toBeTruthy());
+  fireEvent.click(parts[0].querySelector('[data-brush]')!);
+  const panel = within(screen.getByLabelText('划词操作'));
+  expect(panel.getByText(/「北冥有鱼/)).toBeVisible();
+  expect(panel.getByText('放入备课篮')).toBeVisible();
+  fireEvent.click(panel.getByText('取消标注'));
+  await waitFor(() => expect(parts[0].querySelector('[data-brush]')).toBeNull());
+});

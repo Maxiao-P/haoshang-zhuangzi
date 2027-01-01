@@ -716,7 +716,7 @@ export function previewCommand(
       } satisfies Commands['get_passage_studio']['result'];
     }
     case 'get_chapter_detail':
-      return { chapter, passages: parts };
+      return structuredClone({ chapter, passages: parts });
     case 'update_reading_position': {
       const passageId = args.passageId ?? null;
       if (!chapter || (passageId !== null && !parts.some((p) => p.id === passageId)))

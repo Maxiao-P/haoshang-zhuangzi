@@ -3671,3 +3671,28 @@ button, summary, [role='button'] {
 .collation > div + div { border-top: 1px solid var(--hairline); padding-top: 12px; }
 .collation del { color: var(--seal); text-decoration: underline dotted; text-underline-offset: .24em; }
 .collation ins { color: var(--accent); background: var(--accent-soft); text-underline-offset: .24em; }
+
+.zhuangzi-original [data-brush] {
+  padding: 0;
+  border-radius: 2px;
+  cursor: pointer;
+  box-decoration-break: clone;
+  text-decoration-thickness: 1px;
+}
+[data-brush].mark-favorite {
+  background: linear-gradient(transparent 58%, color-mix(in srgb, var(--seal) 18%, transparent) 58% 93%, transparent 93%);
+}
+[data-brush]:is(:hover,:focus-visible) { background-color: var(--bg-hover); }
+.selection:has(.brush-note) {
+  width: min(26rem, 100vw - 24px);
+  max-height: min(55vh, 26rem);
+  overflow: auto;
+  border-radius: 14px;
+  padding: 14px 18px;
+}
+.brush-note { width: 100%; min-width: 0; }
+.brush-note + .brush-note { border-top: 1px solid var(--hairline); padding-top: 12px; }
+.brush-note p { overflow-wrap: anywhere; line-height: 1.8; margin-bottom: 6px; }
+.brush-note strong { color: var(--seal); margin-right: .6em; }
+.brush-note .row { justify-content: space-between; gap: 2px; }
+.brush-note .btn { padding-inline: 6px; }

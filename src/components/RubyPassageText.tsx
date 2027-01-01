@@ -24,9 +24,10 @@ type Props = {
   showRuby?: boolean;
   traditional?: boolean;
   passive?: boolean;
+  onMarks?: (marks: Passage['annotations'], rect: DOMRect) => void;
   onSelection?: (a: Anchor, rect: DOMRect) => void;
 };
-export function RubyPassageText({ passage: p, showRuby, traditional, passive, onSelection }: Props) {
+export function RubyPassageText({ passage: p, showRuby, traditional, passive, onMarks, onSelection }: Props) {
   const settings = useSettingsStore((s) => s.settings);
   const [tip, set] = useState<{ item: Ruby; rect: DOMRect }>();
   useEffect(() => {
@@ -49,18 +50,30 @@ export function RubyPassageText({ passage: p, showRuby, traditional, passive, on
   const terms = p.ruby_items.filter((r) => r.term).sort((a, b) => b.term.length - a.term.length);
   const marks = (p.annotations ?? []).filter((m) => m.resolution.status !== 'needs_confirmation');
   const edges = new Set(marks.flatMap((m) => [m.resolution.start_offset, m.resolution.end_offset]));
-  function marked(start: number, end: number) {
+  function marked(start: number, end: number, ruby = false) {
     const out: ReactNode[] = [];
     for (let i = start; i < end; ) {
       let j = i + 1;
       while (j < end && !edges.has(j)) j++;
-      const cls = marks
-        .filter((m) => m.resolution.start_offset! <= i && m.resolution.end_offset! > i)
-        .map((m) => 'mark-' + m.mark_type.replace('_', '-'))
+      const hits = marks
+        .filter((m) => m.resolution.start_offset! <= i && m.resolution.end_offset! > i);
+      const cls = hits.map((m) => 'mark-' + m.mark_type.replace('_', '-'))
         .join(' ');
       out.push(
         cls ? (
-          <span key={i} className={cls}>
+          <span key={i} className={cls} data-brush={onMarks ? true : undefined}
+            role={onMarks && !ruby ? 'button' : undefined}
+            tabIndex={onMarks && !ruby ? 0 : undefined}
+            onKeyDown={onMarks && !ruby ? e => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.currentTarget.click();
+              }
+            } : undefined}
+            onClick={onMarks ? e => {
+              e.stopPropagation();
+              if (!window.getSelection()?.toString()) onMarks(hits, e.currentTarget.getBoundingClientRect());
+            } : undefined}>
             {display.slice(i, j)}
           </span>
         ) : (
@@ -103,12 +116,12 @@ export function RubyPassageText({ passage: p, showRuby, traditional, passive, on
     nodes.push(
       (showRuby ?? settings.show_ruby) ? (
         <ruby key={i} className="ruby-word" {...props}>
-          {marked(i, end)}
+          {marked(i, end, true)}
           <rt>{item.pinyin}</rt>
         </ruby>
       ) : (
         <span className="ruby-word" key={i} {...props}>
-          {marked(i, end)}
+          {marked(i, end, true)}
         </span>
       ),
     );
