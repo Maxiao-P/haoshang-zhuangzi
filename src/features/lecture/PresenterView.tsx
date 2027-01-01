@@ -24,7 +24,7 @@ function Timer() {
       <strong>
         {[Math.floor(seconds / 60), seconds % 60].map((n) => String(n).padStart(2, '0')).join(':')}
       </strong>
-      {seconds >= 900 && <span>{seconds >= 1200 ? '已满 20 分钟' : '临近尾声'}</span>}
+      <span role="status">{seconds >= 1200 ? '已满 20 分钟' : seconds >= 900 ? '临近尾声' : ''}</span>
       <B
         onClick={() => {
           if (since) {
@@ -107,16 +107,22 @@ function Stage({ lesson, blocks }: LessonDetail) {
   const queue = useRef(Promise.resolve<unknown>(null));
   const [error, warn] = useState(false);
   useEffect(() => {
+    // Skip superseded slides still waiting for the host. Never drop a masking request.
+    let stale = false;
     queue.current = queue.current
       .catch(() => {})
-      .then(() => callCommand('sync_live_presentation', { state }));
+      .then(() => {
+        if (!stale || state.is_masked) return callCommand('sync_live_presentation', { state });
+      });
     queue.current.then(
-      () => warn(false),
+      () => { if (!stale) warn(false); },
       (e) => {
+        if (stale) return;
         warn(true);
         fail(e);
       },
     );
+    return () => { stale = true; };
   }, [state, index]);
   useBeforeLeave(async () => {
     await queue.current.catch(() => {});
@@ -275,7 +281,7 @@ function Stage({ lesson, blocks }: LessonDetail) {
           </B>
         </div>
       </header>
-      <div className="guide">
+      <div className="guide" role={error ? 'alert' : undefined}>
         {error
           ? '同步失败，请暂停会议共享并检查学员窗口。'
           : '在腾讯会议点「共享屏幕」→ 选「濠上 · 学员共享画面」窗口，不要共享整个桌面'}

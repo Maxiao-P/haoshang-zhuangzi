@@ -1737,7 +1737,15 @@ textarea {
   object-position: center bottom;
 }
 .bookmarks strong {
-  font: 600 var(--text-plain) var(--font-serif);
+  display: flex;
+  align-items: center;
+  gap: .35em;
+  font: 600 var(--text-plain) / 1.55 var(--font-serif);
+}
+.bookmarks .seal {
+  flex: none;
+  writing-mode: horizontal-tb;
+  padding: .19em .22em .19em .32em;
 }
 .bookmarks span {
   font: 400 var(--text-ui) / 1.85 var(--font-serif);
@@ -1937,6 +1945,12 @@ textarea {
   .journal-pages { padding: 22px 5vw; }
 }
 
+@media (940px < width < 1440px) {
+  .bookmarks { grid-template-columns: repeat(auto-fit, minmax(20%, 1fr)); }
+  .bookmarks:has(> :nth-child(7)) { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .bookmarks:has(> :nth-child(7)) button { grid-column: span 3; }
+  .bookmarks:has(> :nth-child(7)) button:nth-child(n + 5) { grid-column: span 4; }
+}
 @media (max-width: 940px) {
   .bookmarks {
     grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
@@ -3330,7 +3344,16 @@ button, summary, [role='button'] {
 }
 .tempo { gap: 4px; }
 .tempo strong { font-size: 24px; color: var(--accent); font-variant-numeric: tabular-nums; }
-.tempo span { color: var(--ochre); background: var(--ochre-soft); font-size: var(--text-small); margin-left: 8px; padding: 3px 8px; }
+.tempo [role='status'] {
+  order: 1;
+  min-width: 7em;
+  padding-inline: .5em;
+  text-align: start;
+  color: var(--ochre);
+  font-size: var(--text-small);
+  white-space: nowrap;
+}
+.tempo [role='status']:not(:empty) { background: var(--ochre-soft); }
 .stage-grid > section { padding: 0 14px 20px; margin-inline: -14px; }
 .stage-grid > aside h3 { line-height: 40px; }
 .stage-grid > aside .slide { box-shadow: var(--shadow-soft); }

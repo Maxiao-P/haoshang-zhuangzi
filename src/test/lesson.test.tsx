@@ -507,9 +507,34 @@ it('演播速查卡支持问号与按钮，Esc 先关卡片，C 与翻页立即�
   expect(screen.getByLabelText('只讲 20 分钟精简版')).not.toBeChecked();
 });
 
+it('主机忙时跳过未发送的过期翻页，直接送出遮屏', async () => {
+  const sent: LivePresentationState[] = [];
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  invoke.mockImplementation(async (cmd, args) => {
+    if (cmd === 'get_lesson_detail') return detail;
+    if (cmd === 'sync_live_presentation') {
+      sent.push(args.state);
+      if (sent.length === 1) await pending;
+    }
+  });
+  render(<PresenterView lessonId="l" />);
+  await waitFor(() => expect(sent).toHaveLength(1));
+  fireEvent.keyDown(window, { key: 'ArrowRight' });
+  fireEvent.keyDown(window, { key: 'ArrowRight' });
+  fireEvent.keyDown(window, { key: 'b' });
+  await act(async () => { release(); });
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toMatchObject({ is_masked: true, visible_blocks: [] });
+  fireEvent.keyDown(window, { key: 'b' });
+  await waitFor(() => expect(sent[2]).toMatchObject({ current_index: 1, is_masked: false }));
+});
+
 it('演播节奏在 15 和 20 分钟变更，暂停不累计，重置清除提示', async () => {
   render(<PresenterView lessonId="l" />);
   const start = await screen.findByText('开始计时');
+  const reminder = screen.getByRole('status');
+  expect(reminder).toBeEmptyDOMElement();
   vi.useFakeTimers();
   try {
     fireEvent.click(start);
@@ -520,7 +545,7 @@ it('演播节奏在 15 和 20 分钟变更，暂停不累计，重置清除提�
     advance(899700);
     expect(screen.queryByText('临近尾声')).toBeNull();
     advance(300);
-    expect(screen.getByText('临近尾声')).toBeVisible();
+    expect(screen.getByText('临近尾声')).toBe(reminder);
     fireEvent.click(screen.getByText('暂停'));
     advance(300000);
     expect(screen.getByText('15:00')).toBeVisible();
