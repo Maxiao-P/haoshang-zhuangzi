@@ -345,7 +345,21 @@ input, textarea, [contenteditable] { caret-color: var(--accent); }
   mask-image: linear-gradient(transparent, black 60%);
 }
 [data-theme='night_ink'] .study-hills {
+  filter: var(--silver-ink);
   mix-blend-mode: screen;
+}
+
+:root:is([data-theme='moon_white'], [data-theme='night_ink']) {
+  .paper-menu [data-active='true'] {
+    box-shadow: inset 0 0 0 1px var(--accent);
+    color: var(--accent);
+  }
+  :is(textarea, input)::placeholder { color: var(--text-muted); opacity: 1; }
+}
+:root[data-theme='moon_white'] .app-main {
+  background: var(--fiber),
+    radial-gradient(ellipse at 12% 4%, var(--window-light), transparent 67%),
+    linear-gradient(145deg, #cddfdf, var(--bg-app) 60%, #e4e9dd);
 }
 
 /* 原文排版与生僻字轻注音 */

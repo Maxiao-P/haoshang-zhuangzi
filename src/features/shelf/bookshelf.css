@@ -23,11 +23,19 @@
   --umber: #825333;
 }
 [data-theme='night_ink'] .bookshelf {
-  --wood: #965933;
-  --light-edge: #dbab72;
-  --umber: #542e1b;
+  --wood: #896044;
+  --light-edge: #c39a69;
+  --umber: #493023;
+  --cinnabar: #803528;
   --shade: #070a0999;
   --label: #ddd2b7;
+}
+[data-theme='moon_white'] .bookshelf {
+  --wood: #aa8966;
+  --light-edge: #ead4b3;
+  --umber: #71563f;
+  --shade: #39352638;
+  --label: #faf3df;
 }
 .bookshelf > header { align-self: start; padding-left: 2%; }
 .bookshelf h1 .seal {
@@ -89,7 +97,7 @@
   mask-composite: intersect;
   pointer-events: none;
 }
-[data-theme='night_ink'] .shelf-landscape { filter: invert(1); mix-blend-mode: screen; opacity: .52; }
+[data-theme='night_ink'] .shelf-landscape { filter: var(--silver-ink); mix-blend-mode: screen; opacity: .46; }
 .wood-board {
   grid-column: 1/-1;
   margin: -5px -4.2% 0 -1%;
@@ -287,8 +295,22 @@
     .book-intro p[aria-hidden=false] { transition-delay: 36ms; }
   }
 }
-[data-theme='night_ink'] .shelf-desk img { filter: brightness(.62); }
-[data-theme='night_ink'] .silk-cover { filter: brightness(.85); }
+[data-theme='night_ink'] .desk-scroll {
+  mask-image: linear-gradient(transparent, #0008 20%, black 45% 54%, transparent),
+    linear-gradient(90deg, transparent, #0003 22%, black 72%);
+  mask-composite: intersect;
+}
+[data-theme='night_ink'] .desk-scroll img { filter: var(--silk-wash); }
+[data-theme='night_ink'] .silk-cover {
+  background-color: color-mix(in srgb, var(--cloth) 78%, #241e18);
+}
+[data-theme='night_ink'] .silk-cover img { opacity: .29; }
+[data-theme='moon_white'] .desk-scroll img { mix-blend-mode: multiply; }
+[data-theme='moon_white'] .shelf-desk { background: var(--paper-grain), var(--bg-paper); }
+:is([data-theme='moon_white'], [data-theme='night_ink']) .wood-board::after {
+  background: repeating-linear-gradient(179.6deg, transparent 0 2px, var(--umber) 3px, transparent 4px 6px),
+    linear-gradient(1deg, transparent 35%, var(--light-edge), transparent 65%);
+}
 .shelf-desk h2 { font-size: 36px; letter-spacing: .08em; }
 .edition, .book-tally { font-size: var(--text-small); color: var(--text-secondary); }
 .shelf-desk h3 { margin: 1.1em 0 .5em; color: var(--accent); }

@@ -2,29 +2,29 @@
 
 :root,
 [data-theme='moon_white'] {
-  --bg-app: #dce8e4;
-  --window-light: #fcfff9ca;
+  --bg-app: #d8e6e4;
+  --window-light: #fff9e9bd;
   --hills-opacity: 0.12;
-  --paper-light: #ffffff7a;
+  --paper-light: #fffdf38c;
   --glint: #ffffffc4;
   --shadow-ink: #213f37;
   --seal: #a43c2c;
-  --bg-paper: #f3f8f4;
-  --bg-elevated: #fbfdf9;
-  --bg-subtle: #e2eeea;
-  --bg-hover: #d7e9e3;
+  --bg-paper: #f4f6ef;
+  --bg-elevated: #fcfbf3;
+  --bg-subtle: #e3edeb;
+  --bg-hover: #d2e6e3;
 
-  --text-primary: #272a26;
-  --text-secondary: #56645f;
-  --text-muted: #58645d;
+  --text-primary: #293332;
+  --text-secondary: #445955;
+  --text-muted: #50615e;
   --text-on-accent: #fbfaf6;
 
-  --accent: #315f53;
-  --accent-hover: #29554c;
-  --accent-soft: #e1ede6;
-  --accent-border: #bdd4c7;
+  --accent: #275c59;
+  --accent-hover: #204d4c;
+  --accent-soft: #dcece8;
+  --accent-border: #abcac4;
 
-  --ochre: #855534;
+  --ochre: #774a2d;
   --ochre-soft: #f5ece4;
   --ochre-border: #ddc3ae;
 
@@ -72,28 +72,32 @@
 [data-theme='night_ink'] {
   color-scheme: dark;
   --bg-app: #161e1d;
-  --paper-light: #ffcb8515;
+  --paper-light: #ffda9b0e;
   --glint: #fff2d51c;
   --shadow-ink: #030807;
-  --seal: #ef9983;
-  --window-light: #f3bc7624;
-  --hills-opacity: 0.06;
+  --seal: #f4aa92;
+  --window-light: #efbf8120;
+  --hills-opacity: 0.13;
+  --silk-wash: saturate(.65) contrast(1.16) brightness(.58);
+  --silver-ink: grayscale(1) invert(1) contrast(1.16) sepia(.28);
+  --lamp-paper: #dbd2be;
+  --lamp-shadow: 0 1px 3px #07100d80, 0 12px 30px -10px #060d0b94, 0 0 42px #ffd89310;
   --bg-paper: #242b29;
   --bg-elevated: #303835;
   --bg-subtle: #2b3531;
   --bg-hover: #33403b;
 
   --text-primary: #e3e1d9;
-  --text-secondary: #a4b0ab;
-  --text-muted: #b1bfb9;
+  --text-secondary: #c3cbc4;
+  --text-muted: #b5c1ba;
   --text-on-accent: #131917;
 
-  --accent: #91cbb8;
-  --accent-hover: #82bcb0;
+  --accent: #9bcebd;
+  --accent-hover: #95c6b7;
   --accent-soft: #283c36;
   --accent-border: #3e5e55;
 
-  --ochre: #cf946d;
+  --ochre: #e7af86;
   --ochre-soft: #3a2d24;
   --ochre-border: #6b4e3c;
 
