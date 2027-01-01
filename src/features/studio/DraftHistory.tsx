@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { History, RotateCcw } from 'lucide-react';
 import { B } from '../../lib/ui';
 import type { Studio } from '../../types/contracts';
@@ -14,9 +14,23 @@ type Draft = Studio['versions'][number];
 
 // Compare code points. Bound the table for long pasted manuscripts.
 export function compareDrafts(old: string, current: string) {
-  const a = Array.from(old), b = Array.from(current);
+  if (old === current || !old || !current) return { before: old, after: current };
+  const left = Array.from(old), right = Array.from(current);
+  // Only the changed middle needs the quadratic comparison table.
+  let start = 0, end = 0;
+  const limit = Math.min(left.length, right.length);
+  while (start < limit && left[start] === right[start]) start++;
+  while (end < limit - start && left.at(-1 - end) === right.at(-1 - end)) end++;
+  const a = left.slice(start, left.length - end);
+  const b = right.slice(start, right.length - end);
   const n = a.length, m = b.length;
-  if (n * m > 400000 || !n || !m) return { before: old, after: current };
+  if (n * m > 400000) return { before: old, after: current };
+  const prefix = left.slice(0, start).join('');
+  const suffix = left.slice(left.length - end).join('');
+  if (!n || !m) return {
+    before: n ? <>{prefix}<del>{a.join('')}</del>{suffix}</> : old,
+    after: m ? <>{prefix}<ins>{b.join('')}</ins>{suffix}</> : current,
+  };
   const stride = m + 1;
   const lengths = new Uint32Array((n + 1) * stride);
   for (let i = n - 1; i >= 0; i--)
@@ -25,18 +39,26 @@ export function compareDrafts(old: string, current: string) {
       lengths[k] = a[i] === b[j] ? 1 + lengths[k + stride + 1]
         : Math.max(lengths[k + stride], lengths[k + 1]);
     }
-  const before = [], after = [];
+  const before = [<span key="prefix">{prefix}</span>], after = [...before];
   let i = 0, j = 0;
   while (i < n || j < m) {
-    const k = i * stride + j;
-    if (a[i] === b[j]) {
-      before.push(a[i++]);
-      after.push(b[j++]);
-    } else if (j === m || (i < n && lengths[k + stride] >= lengths[k + 1])) {
-      before.push(<del key={i}>{a[i++]}</del>);
-    } else after.push(<ins key={j}>{b[j++]}</ins>);
+    const from = i, to = j;
+    while (i < n && j < m && a[i] === b[j]) { i++; j++; }
+    if (i > from) {
+      const same = <span key={'same' + from}>{a.slice(from, i).join('')}</span>;
+      before.push(same);
+      after.push(same);
+      continue;
+    }
+    while ((i < n || j < m) && a[i] !== b[j]) {
+      const k = i * stride + j;
+      if (j === m || (i < n && lengths[k + stride] >= lengths[k + 1])) i++;
+      else j++;
+    }
+    if (i > from) before.push(<del key={from}>{a.slice(from, i).join('')}</del>);
+    if (j > to) after.push(<ins key={to}>{b.slice(to, j).join('')}</ins>);
   }
-  return { before, after };
+  return { before: <>{before}{suffix}</>, after: <>{after}{suffix}</> };
 }
 
 export function DraftHistory({ versions, value, final, restore }: {
@@ -49,7 +71,8 @@ export function DraftHistory({ versions, value, final, restore }: {
   const v = versions.find(item => item.id === id) ?? versions.find(item => item.content !== value) ?? versions[0];
   const [open, toggle] = useState(false);
   const same = v?.content === value;
-  const diff = open && v && !same && compareDrafts(v.content, value);
+  const diff = useMemo(() => open && v && !same && compareDrafts(v.content, value),
+    [open, v, same, value]);
   return (
     <details className="draft-history" onToggle={e => toggle(e.currentTarget.open)}>
       <summary><History size={18} /> 以前的我怎么理解</summary>
