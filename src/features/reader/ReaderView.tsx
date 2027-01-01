@@ -1,3 +1,4 @@
+import { ReadingDraft } from '../lecture/ReadingDraft';
 import { plainSource } from '../../lib/sources';
 import { memo, useEffect, useMemo, useState, useLayoutEffect, useRef } from 'react';
 import {
@@ -281,6 +282,7 @@ const Section = memo(function Section({
 });
 export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
   const { go, revision } = useNav();
+  const [draft, setDraft] = useState('');
   const [shelf, setShelf] = useState(false);
   const [division, choose] = useState('全部');
   const [visible, toggle] = useState(() => !window.matchMedia?.('(max-width: 940px)').matches);
@@ -427,6 +429,9 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
           {zen ? '退出静读' : '专注静读'}
         </B>
       )}
+      {!footer && !zen && current && (
+        <B icon={NotebookPen} onClick={() => setDraft(current.id)}>从本篇备课</B>
+      )}
       {!footer && passages.some((p) => p.interpretation?.content.trim()) && (
         <B
           icon={Copy}
@@ -469,6 +474,8 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
   );
   return (
     <div className={zen ? 'reader zen' : 'reader'}>
+      {draft && <ReadingDraft book={data.chapter.book_title} chapter={data.chapter.title}
+        passages={passages} initial={draft} close={() => setDraft('')} />}
       {!zen && <aside className={visible ? 'toc' : 'folded'}>
         <div className="toc-head">
           {visible && (

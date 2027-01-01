@@ -583,3 +583,39 @@ it('往期课件按复盘检索，阅读与修改分开，取消不写入', asyn
   await waitFor(() => expect(invoke).toHaveBeenCalledWith('save_lesson_reflection',
     expect.objectContaining({ unclear: '一行\n二行', nextPlan: '海若' })));
 });
+
+import { ReadingDraft, excerpt } from '../features/lecture/ReadingDraft';
+import type { Passage } from '../types/contracts';
+
+function outline(origin = 'manual') {
+  const p = { id: 'fish', order_index: 1, original: '北冥有鱼。', section_title: '鲲鹏',
+    interpretation: { origin_type: origin, is_finalized: true, content: '我的定稿' },
+    builtin_references: [{ content: '受限译文' }] } as unknown as Passage;
+  invoke.mockImplementation(async k => k === 'list_notes'
+    ? [{ passage_id: 'fish', in_weekly_basket: true, content: '私密往事' }]
+    : k === 'create_lesson' ? { lesson: detail.lesson, blocks: [] } : base);
+  render(<ReadingDraft initial="fish" passages={[p]} chapter="逍遥游" book="庄子" close={() => {}} />);
+}
+it('共读草稿只投递四页白名单字段，不取建议、学者译文或默认手记', async () => {
+  outline('ai_polish');
+  await screen.findByText(/私密往事/);
+  expect(screen.queryByText(/手动定稿/)).toBeNull();
+  fireEvent.click(screen.getByText('生成 4 页草稿'));
+  await waitFor(() => expect(invoke.mock.calls.filter(([k]) => k === 'upsert_lesson_block')).toHaveLength(4));
+  expect(JSON.stringify(invoke.mock.calls)).not.toMatch(/受限译文|我的定稿|私密往事|get_passage_detail/);
+});
+it('手动定稿需勾选，手记只写入讲师备注', async () => {
+  outline();
+  fireEvent.click(await screen.findByLabelText(/私密往事/));
+  fireEvent.click(screen.getByLabelText(/手动定稿/));
+  fireEvent.click(screen.getByText('生成 5 页草稿'));
+  const pages = () => invoke.mock.calls.filter(([k]) => k === 'upsert_lesson_block').map(([, a]) => a.input);
+  await waitFor(() => expect(pages()).toHaveLength(5));
+  expect(pages()[2].content).toBe('我的定稿');
+  expect(pages()[3].speaker_notes).toBe('私密往事');
+  expect(JSON.stringify(pages().map(({ speaker_notes, ...page }) => page))).not.toMatch(/私密往事|受限译文/);
+});
+it('长原文优先在句读处收束，保留完整生僻字', () => {
+  expect(excerpt('北冥有鱼。' + '鲲'.repeat(100))).toBe('北冥有鱼。……');
+  expect(excerpt('𠮷'.repeat(100))).toBe('𠮷'.repeat(86) + '……');
+});
