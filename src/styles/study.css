@@ -3742,3 +3742,45 @@ button, summary, [role='button'] {
   .ink-wait { animation: wet-ink 1.8s var(--ease-out) both; }
   @keyframes wet-ink { from { transform: scaleX(.05); opacity: .4; } }
 }
+
+.deck-drop {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+  padding: 20px;
+  border: 1px dashed var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.deck-drop strong { font: 600 var(--text-plain)/1.5 var(--font-serif); }
+.deck-drop small { color: var(--text-secondary); }
+.deck-drop input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.deck-drop:focus-within { outline: 2px solid var(--accent); }
+.deck-drop:hover { border-color: var(--accent); }
+.deck-record label { display: grid; gap: 6px; color: var(--text-secondary); min-width: 0; }
+.deck-record .input { border-width: 0 0 1px; background: transparent; border-radius: 0; }
+.deck-record textarea { min-height: 5em; }
+.archive-source {
+  display: block;
+  margin-top: 10px;
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--seal);
+  color: var(--accent);
+  font: 600 var(--text-ui)/1.5 var(--font-serif);
+}
+.shelf .cover-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--shadow-ink) 14%, transparent);
+  background: linear-gradient(90deg, #29190719, #ffffff3b 5px, #29190710 9px, transparent 13px);
+}
+
+.deck-record { gap: 12px; }
+@media (min-width: 680px) {
+  .deck-record { display: grid; grid-template-columns: 2fr 3fr; }
+  .deck-record > :is(button, textarea, div, label:first-of-type) { grid-column: 1 / -1; }
+}

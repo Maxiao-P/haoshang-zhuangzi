@@ -154,7 +154,7 @@ it('讲堂并列展示归档课件和导入文件，支持筛选', async () => {
       ? [{ ...detail.lesson, status: 'completed', cover_block: base, block_count: 4 }]
       : k === 'list_external_decks'
         ? [{ id: 'pdf', title: '旧课本', file_type: 'pdf', deck_date: '2025-01-01' }]
-        : detail,
+        : [],
   );
   render(<LectureHallView />);
   expect(await screen.findByText('秋水')).toBeVisible();
@@ -569,7 +569,7 @@ it('已完成课件从制作台直接进入时仍只读', async () => {
 it('往期课件按复盘检索，阅读与修改分开，取消不写入', async () => {
   invoke.mockImplementation(async k => k === 'list_lessons_with_preview'
     ? [{ ...detail.lesson, status: 'completed', reflection_unclear: '如何读秋水', reflection_next: '海若' }]
-    : k === 'list_external_decks' ? [] : detail);
+    : k === 'get_lesson_detail' ? detail : []);
   render(<LectureHallView />);
   fireEvent.change(await screen.findByLabelText('搜索课件'), { target: { value: '如何读' } });
   fireEvent.click(await screen.findByText('如何读秋水'));
@@ -674,4 +674,30 @@ it.each(['draft', 'completed'] as const)('微信群短笺按课程状态生成�
   expect(text).toContain('谁更自在？');
   expect(text).not.toMatch(/私密|下周|秋水/);
   expect(invoke.mock.calls.map(([cmd]) => cmd)).toEqual(['get_audited_handout']);
+});
+
+it('旧课件按书名、篇目及格式查找，结果保留出处', async () => {
+  invoke.mockImplementation(async cmd => {
+    if (cmd === 'list_books') return [{ id: 'b', title: '论语' }];
+    if (cmd === 'list_chapters') return [{ id: 'c', book_id: 'b', title: '学而' }];
+    if (cmd === 'list_external_decks') return [{ id: 'd', file_type: 'pdf', chapter_id: 'c', title: '温习', deck_date: '2026' }];
+    return [];
+  });
+  render(<LectureHallView />);
+  await screen.findByText('论语 · 学而');
+  for (const value of ['庄子', '论语', '学而', 'PDF']) {
+    fireEvent.change(screen.getByLabelText('搜索课件'), { target: { value } });
+    expect(!!screen.queryByText('论语 · 学而')).toBe(value !== '庄子');
+  }
+});
+
+it('多份或空文件不打开归档表单', async () => {
+  invoke.mockResolvedValue([]);
+  const { container } = render(<LectureHallView />);
+  await screen.findByText('从一张新课件开始 →');
+  const file = new File(['%PDF'], '旧课.pdf');
+  for (const files of [[file, file], [new File([], '空.pdf')]]) {
+    fireEvent.drop(container.querySelector('.hall')!, { dataTransfer: { files } });
+    expect(screen.queryByText('导入归档')).toBeNull();
+  }
 });

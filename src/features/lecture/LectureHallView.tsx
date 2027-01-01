@@ -134,6 +134,13 @@ export function LectureHallView({ route }: { route?: Route }) {
     };
   });
   useLessonChanges(reload);
+  const catalogue = useLoad(async () => {
+    const [books, chapters] = await Promise.all([callCommand('list_books'), callCommand('list_chapters')]);
+    const titles = new Map(books.map(b => [b.id, b.title]));
+    return new Map(chapters.map(c => [c.id, [titles.get(c.book_id), c.title].filter(Boolean).join(' · ')]));
+  });
+  const source = (a: Archive) => 'file_type' in a && a.chapter_id
+    ? catalogue.data?.get(a.chapter_id) : undefined;
   const [filter, set] = useState(0),
     [q, search] = useState(''),
     [modal, show] = useState(route?.importDeck ? 'import' : route?.create ? 'create' : ''),
@@ -144,9 +151,14 @@ export function LectureHallView({ route }: { route?: Route }) {
     pick(undefined);
     choose(undefined);
   }
-  function select(file?: File) {
+  function select(files: FileList | null) {
+    if (!files?.length) return;
+    const file = files[0];
+    if (files.length > 1) return toast('一次请只选一份课件。');
+    if (!file.size) return toast('这份文件是空的，请重新选择。');
+    if (/\.ppt$/i.test(file.name)) return toast('请先用 PowerPoint 另存为 PPTX 或 PDF。');
     if (file && file.size > 80 * 1024 * 1024) return toast('这份课件有些大，请选一份不超过 80 MB 的文件。');
-    if (!file || !/\.(pdf|pptx)$/i.test(file.name)) return toast('请选择 PPTX 或 PDF 文件');
+    if (!/\.(pdf|pptx)$/i.test(file.name)) return toast('请选择 PPTX 或 PDF 文件');
     choose(file);
     show('import');
   }
@@ -154,7 +166,7 @@ export function LectureHallView({ route }: { route?: Route }) {
   const list = data?.library.filter(
     (a) =>
       [true, !('file_type' in a), 'file_type' in a, reviewed(a)][filter] &&
-      [a.title, date(a), 'summary' in a ? a.summary : a.core_takeaway, ...reflections(a)]
+      [a.title, date(a), source(a), 'file_type' in a ? a.file_type : '', 'summary' in a ? a.summary : a.core_takeaway, ...reflections(a)]
         .join(' ')
         .toLowerCase()
         .includes(q.trim().toLowerCase()),
@@ -165,7 +177,7 @@ export function LectureHallView({ route }: { route?: Route }) {
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
-        select(e.dataTransfer.files[0]);
+        if ((!modal || modal === 'import') && !selected) select(e.dataTransfer.files);
       }}
     >
       <header className="scroll-art">
@@ -221,7 +233,7 @@ export function LectureHallView({ route }: { route?: Route }) {
             <input
               type="search"
               aria-label="搜索课件"
-              placeholder="搜标题、日期或复盘"
+              placeholder="搜篇目、日期、复盘"
               value={q}
               onChange={(e) => search(e.target.value)}
             />
@@ -254,6 +266,7 @@ export function LectureHallView({ route }: { route?: Route }) {
                     : '濠上制作 · ' + a.block_count + ' 页'}{' '}
                   {reviewed(a) && ' · 已复盘'}
                 </small>
+                {source(a) && <span className="archive-source">{source(a)}</span>}
                 <MarginNote record={a} query={q} />
               </button>
               {!('file_type' in a) && (
@@ -347,18 +360,20 @@ export function LectureHallView({ route }: { route?: Route }) {
       )}
       {modal === 'import' && (
         <Modal title="导入旧 PPT / PDF" close={close}>
-          <label className="wash">
-            选择文件，或把文件拖到这里
-            <input
-              className="input"
-              type="file"
-              accept=".pptx,.pdf"
-              onChange={(e) => select(e.target.files?.[0])}
-            />
+          <label className="deck-drop">
+            <Upload aria-hidden size={24} />
+            <strong>{file ? file.name : '选择文件，或拖到这里'}</strong>
+            <small>{file ? (file.size < 1048576 ? Math.ceil(file.size / 1024) + ' KB'
+              : (file.size / 1048576).toFixed(1) + ' MB') + '　·　重新选择'
+              : 'PPTX 或 PDF　·　每次一份，最大 80 MB'}</small>
+            <input type="file" accept=".pptx,.pdf" aria-label="选择旧课件"
+              onChange={(e) => { select(e.target.files); e.target.value = ''; }} />
           </label>
+          {!catalogue.data && catalogue.pending}
           {file && (
             <External
-              key={file.name + file.size}
+              key={file.name + file.size + file.lastModified}
+              catalogue={catalogue.data}
               file={file}
               done={() => {
                 reload();
@@ -370,9 +385,11 @@ export function LectureHallView({ route }: { route?: Route }) {
       )}
       {selected && (
         <Modal title={selected.title} close={close}>
+          {'file_type' in selected && !catalogue.data && catalogue.pending}
           <Reflection key={selected.id} record={selected} done={reload} />
           {'file_type' in selected ? (
             <External
+              catalogue={catalogue.data}
               deck={selected}
               done={() => {
                 close();
@@ -387,12 +404,11 @@ export function LectureHallView({ route }: { route?: Route }) {
     </div>
   );
 }
-function External({ file, deck, done }: { file?: File; deck?: ExternalDeck; done: () => void }) {
-  const chapters = useLoad(() => callCommand('list_chapters')),
-    { busy, run } = useTask();
+function External({ file, deck, done, catalogue }: { catalogue?: Map<string, string>; file?: File; deck?: ExternalDeck; done: () => void }) {
+  const { busy, run } = useTask();
   return (
     <form
-      className="stack"
+      className="stack deck-record"
       onSubmit={(e) => {
         e.preventDefault();
         const data = new FormData(e.currentTarget),
@@ -447,18 +463,18 @@ function External({ file, deck, done }: { file?: File; deck?: ExternalDeck; done
           defaultValue={deck?.chapter_id ?? ''}
           options={[
             { value: '', label: '不关联' },
-            ...(chapters.data ?? []).map((c) => ({ value: c.id, label: c.title })),
+            ...Array.from(catalogue ?? [], ([value, label]) => ({ value, label })),
           ]}
         />
       </label>
       <textarea
         name="summary"
         className="textarea"
-        placeholder="课件摘要"
+        aria-label="课件摘要" placeholder="一句话记下这次讲了什么（选填）"
         defaultValue={deck?.summary}
       />
       <div className="row">
-        <B kind="primary" type="submit" disabled={busy || !chapters.data}>
+        <B kind="primary" type="submit" disabled={busy || !catalogue}>
           {file ? '导入归档' : '保存资料'}
         </B>
         {deck && (
