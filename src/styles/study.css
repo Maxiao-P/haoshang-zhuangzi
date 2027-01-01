@@ -3790,6 +3790,7 @@ button, summary, [role='button'] {
 }
 
 .share-leaves {
+  overflow-wrap: anywhere;
   height: min(47dvh, 540px);
   min-height: 138px;
   overflow: auto;

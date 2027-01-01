@@ -382,6 +382,26 @@ it('本周只挑几则，预览和剪贴板逐字一致，不动篮内外手记'
   expect(screen.getByText('复制所选提纲')).toBeDisabled();
 });
 
+it('长篮预览从头读，来回切换仍留在原来的挑选位置', async () => {
+  invoke.mockImplementation(async cmd => cmd === 'list_notes' ? ['秋水', '逍遥游'].map(id => ({
+    id, content: id.repeat(300), title: '', tags: [], note_type: 'quote', in_weekly_basket: true,
+    updated_at: '2026-12-01T08:00:00Z',
+  })) : []);
+  render(<NotesView id="basket" />);
+  fireEvent.click(await screen.findByText('挑几则分享'));
+  fireEvent.click(screen.getAllByRole('checkbox')[1]);
+  const list = () => screen.getByRole('dialog').querySelector('.share-leaves')!;
+  list().scrollTop = 840;
+  for (let i = 0; i < 2; i++) {
+    fireEvent.click(screen.getByText('预览提纲'));
+    expect(screen.getByRole('region', { name: '所选分享提纲' }).scrollTop).toBe(0);
+    list().scrollTop = 120;
+    fireEvent.click(screen.getByText('返回挑选'));
+    expect(list().scrollTop).toBe(840);
+    expect(screen.getAllByRole('checkbox')[1]).toBeChecked();
+  }
+});
+
 it('挑选分享时按 Escape 退出，不复制、不更改手记', async () => {
   const writeText = vi.fn();
   vi.stubGlobal('navigator', { clipboard: { writeText } });

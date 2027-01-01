@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Copy } from 'lucide-react';
 import { B, Modal, formatNoteSource, noteTypes, useTask } from '../../lib/ui';
 import type { Note } from '../../types/contracts';
@@ -7,6 +7,11 @@ import { copyOutline, outline } from './outline';
 export function ShareSelection({ notes, close }: { notes: Note[]; close: () => void }) {
   const [picked, setPicked] = useState(new Set<string>());
   const [preview, showPreview] = useState(false);
+  const leaves = useRef<HTMLDivElement>(null);
+  const position = useRef(0);
+  useLayoutEffect(() => {
+    if (leaves.current) leaves.current.scrollTop = preview ? 0 : position.current;
+  }, [preview]);
   const { busy, run } = useTask();
   const selected = notes.filter(n => picked.has(n.id));
   function toggle(id: string) {
@@ -19,14 +24,17 @@ export function ShareSelection({ notes, close }: { notes: Note[]; close: () => v
     <Modal title="挑几则分享" close={close}>
       <div className="row between">
         <span role="status">已选 {selected.length} / {notes.length} 则</span>
-        <B disabled={!selected.length || busy} onClick={() => showPreview(!preview)}>
+        <B disabled={!selected.length || busy} onClick={() => {
+            if (!preview) position.current = leaves.current?.scrollTop ?? 0;
+            showPreview(!preview);
+          }}>
           {preview ? '返回挑选' : '预览提纲'}
         </B>
       </div>
       {preview ? (
-        <div className="share-leaves prose" tabIndex={0}>{outline(selected)}</div>
+        <div ref={leaves} role="region" aria-label="所选分享提纲" className="share-leaves prose" tabIndex={0}>{outline(selected)}</div>
       ) : (
-        <div className="share-leaves">
+        <div ref={leaves} className="share-leaves">
           {notes.map(n => (
             <label key={n.id}>
               <input type="checkbox" checked={picked.has(n.id)} disabled={busy} onChange={() => toggle(n.id)} />
