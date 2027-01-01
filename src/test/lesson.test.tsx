@@ -289,7 +289,7 @@ it('从本周卡片带复盘归档、承接计划，外部草稿实时入列且�
   });
   expect(screen.getByText('复制为新草稿')).toBeVisible();
   fireEvent.click(screen.getByText('新建课件'));
-  expect(screen.getByText(/谈一谈濠梁/)).toBeVisible();
+  expect(screen.getByText(/带入讲师提醒.*谈一谈濠梁/)).toBeVisible();
   fireEvent.click(screen.getByText('关闭'));
   rows = [...rows, { ...preview, source: 'agent', id: 'new', title: '濠梁' }];
   act(() => {
@@ -563,4 +563,23 @@ it('已完成课件从制作台直接进入时仍只读', async () => {
   expect(screen.queryByRole('textbox')).toBeNull();
   expect(screen.queryByText('新建一页')).toBeNull();
   expect(invoke).toHaveBeenCalledTimes(1);
+});
+
+it('往期课件按复盘检索，阅读与修改分开，取消不写入', async () => {
+  invoke.mockImplementation(async k => k === 'list_lessons_with_preview'
+    ? [{ ...detail.lesson, status: 'completed', reflection_unclear: '如何读秋水', reflection_next: '海若' }]
+    : k === 'list_external_decks' ? [] : detail);
+  render(<LectureHallView />);
+  fireEvent.change(await screen.findByLabelText('搜索课件'), { target: { value: '如何读' } });
+  fireEvent.click(await screen.findByText('如何读秋水'));
+  fireEvent.click(screen.getByText('修改复盘'));
+  fireEvent.change(screen.getByLabelText('哪里还没讲清楚？'), { target: { value: '未定' } });
+  fireEvent.click(screen.getByText('取消修改'));
+  expect(screen.queryByDisplayValue('未定')).toBeNull();
+  fireEvent.click(screen.getByText('修改复盘'));
+  expect(screen.getByLabelText('哪里还没讲清楚？')).toHaveValue('如何读秋水');
+  fireEvent.change(screen.getByLabelText('哪里还没讲清楚？'), { target: { value: '一行\n二行' } });
+  fireEvent.click(screen.getByText('保存复盘'));
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('save_lesson_reflection',
+    expect.objectContaining({ unclear: '一行\n二行', nextPlan: '海若' })));
 });

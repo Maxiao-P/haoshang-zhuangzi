@@ -15,8 +15,23 @@ import type { LessonPreview, Lesson, ExternalDeck, LessonDetail } from '../../ty
 
 type Archive = LessonPreview | ExternalDeck;
 const date = (a: Archive) => ('file_type' in a ? a.deck_date : a.lesson_date);
-const reviewed = (a: Archive) =>
-  !!(a.reflection_next || a.reflection_resonance || a.reflection_unclear);
+const prompts = ['哪句话最有共鸣？', '哪里还没讲清楚？', '下次想接着讲什么？'];
+const captions = ['共鸣', '存疑', '下回'];
+const reflections = (a: Archive) =>
+  [a.reflection_resonance, a.reflection_unclear, a.reflection_next].map(t => t?.trim() || '');
+const reviewed = (a: Archive) => reflections(a).some(Boolean);
+
+function MarginNote({ record, query }: { record: Archive; query: string }) {
+  const lines = reflections(record);
+  const term = query.trim().toLowerCase();
+  let i = term ? lines.findIndex(line => line.toLowerCase().includes(term)) : -1;
+  if (i < 0) i = lines[2] ? 2 : lines.findIndex(Boolean);
+  if (i < 0) return null;
+  const start = Math.max(0, lines[i].toLowerCase().indexOf(term) - 8);
+  return <span className="margin-note">
+    <b>{captions[i]}</b><span>{start > 0 && '…'}{lines[i].slice(start)}</span>
+  </span>;
+}
 function Cover({ lesson }: { lesson: LessonPreview }) {
   return lesson.cover_block ? (
     <SlideRenderer block={{ ...lesson.cover_block, ruby_items: [] }} />
@@ -139,7 +154,7 @@ export function LectureHallView({ route }: { route?: Route }) {
   const list = data?.library.filter(
     (a) =>
       [true, !('file_type' in a), 'file_type' in a, reviewed(a)][filter] &&
-      [a.title, date(a), 'summary' in a ? a.summary : a.core_takeaway]
+      [a.title, date(a), 'summary' in a ? a.summary : a.core_takeaway, ...reflections(a)]
         .join(' ')
         .toLowerCase()
         .includes(q.trim().toLowerCase()),
@@ -206,7 +221,7 @@ export function LectureHallView({ route }: { route?: Route }) {
             <input
               type="search"
               aria-label="搜索课件"
-              placeholder="搜索课件…"
+              placeholder="搜标题、日期或复盘"
               value={q}
               onChange={(e) => search(e.target.value)}
             />
@@ -239,6 +254,7 @@ export function LectureHallView({ route }: { route?: Route }) {
                     : '濠上制作 · ' + a.block_count + ' 页'}{' '}
                   {reviewed(a) && ' · 已复盘'}
                 </small>
+                <MarginNote record={a} query={q} />
               </button>
               {!('file_type' in a) && (
                 <B
@@ -354,6 +370,7 @@ export function LectureHallView({ route }: { route?: Route }) {
       )}
       {selected && (
         <Modal title={selected.title} close={close}>
+          <Reflection key={selected.id} record={selected} done={reload} />
           {'file_type' in selected ? (
             <External
               deck={selected}
@@ -365,7 +382,6 @@ export function LectureHallView({ route }: { route?: Route }) {
           ) : (
             <Frozen lessonId={selected.id} />
           )}
-          <Reflection record={selected} done={reload} />
         </Modal>
       )}
     </div>
@@ -465,6 +481,20 @@ function External({ file, deck, done }: { file?: File; deck?: ExternalDeck; done
 }
 function Reflection({ record, done }: { record: Archive; done: () => void }) {
   const { run, busy } = useTask();
+  const [editing, edit] = useState(false);
+  const lines = reflections(record);
+  if (!editing && !reviewed(record)) return <B icon={PenLine} onClick={() => edit(true)}>写课后复盘</B>;
+  if (!editing) return (
+    <section className="after-class">
+      <div className="row between">
+        <h3>课后三句话</h3>
+        <B icon={PenLine} onClick={() => edit(true)}>修改复盘</B>
+      </div>
+      <dl>{lines.map((line, i) => line && (
+        <div key={i}><dt>{captions[i]}</dt><dd>{line}</dd></div>
+      ))}</dl>
+    </section>
+  );
   return (
     <form
       className="stack"
@@ -480,26 +510,22 @@ function Reflection({ record, done }: { record: Archive; done: () => void }) {
           if ('file_type' in record)
             await callCommand('save_external_deck_reflection', { id: record.id, ...values });
           else await callCommand('save_lesson_reflection', { lessonId: record.id, ...values });
+          edit(false);
           toast('复盘已保存');
           done();
         });
       }}
     >
       <h3>课后三句话</h3>
-      {['哪句话最有共鸣？', '哪里还没讲清楚？', '下次想接着讲什么？'].map((v, i) => (
-        <input
-          key={v}
-          className="input"
-          placeholder={v}
-          name={'abc'[i]}
-          defaultValue={
-            [record.reflection_resonance, record.reflection_unclear, record.reflection_next][i]
-          }
-        />
+      {prompts.map((v, i) => (
+        <label key={v}>{v}
+          <textarea className="input" rows={2} name={'abc'[i]} defaultValue={lines[i]} />
+        </label>
       ))}
       <B type="submit" kind="secondary" disabled={busy}>
         保存复盘
       </B>
+      <B disabled={busy} onClick={() => edit(false)}>取消修改</B>
     </form>
   );
 }
