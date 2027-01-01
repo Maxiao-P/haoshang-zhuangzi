@@ -34,7 +34,10 @@ export function NoteForm({
     [basket, toggle] = useState(initial?.basket ?? note?.in_weekly_basket ?? false);
   const { busy, run } = useTask();
   useEffect(() => {
-    if (!cacheKey) return;
+    if (!cacheKey) {
+      if (inline) onDraft?.(!!content, busy, false);
+      return;
+    }
     const dirty =
       title !== (note?.title ?? '') ||
       content !== (note?.content ?? text) ||

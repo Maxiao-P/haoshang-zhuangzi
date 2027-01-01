@@ -52,6 +52,30 @@ it('预览有 162 个小节标题，读取其他篇目不会移动显式书签',
   expect(previewCommand('get_home_summary')).toMatchObject({ last_passage: { id: 'ch_01_p001' } });
 });
 
+it('静读保留卷轴节点和两栏各自状态，输入时不抢快捷键', async () => {
+  const { root } = await reader();
+  fireEvent.click(screen.getByText('收起目录'));
+  root.scrollTop = 380;
+  fireEvent.click(screen.getByText('专注静读'));
+  expect(screen.queryByText('展开目录')).toBeNull();
+  expect(screen.queryByText('收起伴读')).toBeNull();
+  expect(document.querySelector('.reading-roll')).toBe(root);
+  expect(root.scrollTop).toBe(380);
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(screen.getByText('展开目录')).toBeVisible();
+  fireEvent.click(screen.getByText('收起伴读'));
+  fireEvent.click(screen.getAllByLabelText('更多操作')[0]);
+  fireEvent.click(screen.getByText('改小节名'));
+  fireEvent.keyDown(screen.getByLabelText('小节标题'), { key: 'f' });
+  expect(screen.getByText('专注静读')).toBeVisible();
+  fireEvent.click(screen.getByText('取消'));
+  fireEvent.keyDown(window, { key: 'f' });
+  expect(screen.getByText('退出静读')).toBeVisible();
+  fireEvent.keyDown(window, { key: 'F' });
+  expect(screen.getByText('展开伴读')).toBeVisible();
+  expect(screen.getByText('展开目录')).toBeVisible();
+});
+
 async function reader() {
   const { container } = render(<ReaderView chapter="ch_01" />);
   await screen.findByText('第 1 节 · 北冥有鱼');

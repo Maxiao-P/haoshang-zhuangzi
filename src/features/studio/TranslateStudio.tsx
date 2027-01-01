@@ -1,6 +1,7 @@
 import { registerPendingSave } from '../../lib/saveCoordinator';
 import { Fragment, useState, useRef, useEffect } from 'react';
-import { ArrowLeft, Plus, BookOpen, History, Save, RotateCcw } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Plus, BookOpen, History, Save, RotateCcw } from 'lucide-react';
+import { formatPassageTitle } from '../reader/useReadingAnchor';
 import {
   B,
   useNav,
@@ -19,7 +20,7 @@ import { NoteForm } from '../../components/QuickNoteModal';
 import { References } from './References';
 import { Assistant } from './Assistant';
 import { useBookPosition } from '../reader/bookPosition';
-import type { Chapter, Studio } from '../../types/contracts';
+import type { Chapter, Passage, Studio } from '../../types/contracts';
 export function TranslateStudio({
   passageId,
   quote,
@@ -29,16 +30,32 @@ export function TranslateStudio({
   passageId: string;
   quote?: string;
 }) {
-  const { data, pending } = useLoad(
+  const { data, pending, error } = useLoad(
     () => callCommand('get_passage_studio', { passageId }),
     [passageId],
   );
   const chapters = useLoad(() => callCommand('list_chapters'));
+  const chapterId = data?.passage.chapter_id;
+  const detail = useLoad(async () => {
+    if (!chapterId) return;
+    return callCommand('get_chapter_detail', { chapterId });
+  }, [chapterId]);
+  const [mode, choose] = useState(focus ? 2 : innerWidth >= 1280 ? 3 : 1);
+  const first = useRef(true);
+  useEffect(() => {
+    if (data && chapters.data) first.current = false;
+  }, [data, chapters.data]);
   if (!chapters.data) return chapters.pending;
-  return data && data.passage.id === passageId ? (
+  // Leave the old layout painted but read-only until the new editor is ready.
+  return data && !error ? (
     <Desk
-      key={passageId}
-      focus={focus}
+      key={data.passage.id}
+      turning={data.passage.id !== passageId}
+      mode={mode}
+      choose={choose}
+      focus={!first.current || !!focus}
+      passages={detail.data?.passages ?? []}
+      retry={detail.error ? detail.reload : undefined}
       data={data}
       chapter={chapters.data?.find((c) => c.id === data.passage.chapter_id)}
       quote={quote}
@@ -65,11 +82,21 @@ function speakingEstimate(text: string) {
 }
 
 function Desk({
+  turning,
+  passages,
+  retry,
+  mode,
+  choose,
   data,
   chapter,
   quote,
   focus,
 }: {
+  turning: boolean;
+  passages: Passage[];
+  retry?: () => void;
+  mode: number;
+  choose: (mode: number) => void;
   focus?: boolean;
   data: Studio;
   chapter?: Chapter;
@@ -78,8 +105,7 @@ function Desk({
   const { passage: p, interpretation: i } = data,
     passageId = p.id;
   const { go, revision } = useNav();
-  const [mode, choose] = useState(focus ? 2 : innerWidth >= 1280 ? 3 : 1),
-    [entries, setEntries] = useState(data.reference_entries),
+  const [entries, setEntries] = useState(data.reference_entries),
     [books, setBooks] = useState(data.reference_sources);
   const [value, set] = useState(i?.content ?? ''),
     [final, finish] = useState(i?.is_finalized ?? false),
@@ -93,7 +119,7 @@ function Desk({
     .join(' · ');
   const writer = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
-    if (mode === 2) writer.current?.focus();
+    if (mode === 2 || (focus && mode === 3)) writer.current?.focus({ preventScroll: true });
   }, [mode]);
   const existing = data.notes.find((n) => n.tags.includes('化译要点'));
   const [memo, setMemo] = useState(existing?.content ?? '');
@@ -147,8 +173,49 @@ function Desk({
       return false;
     }
   }
-  useBeforeLeave(async () => (await settled()) && (await savePoints()) && (await savePosition()));
+  const reflection = useRef({ dirty: false, saving: false });
+  const desk = useRef<HTMLDivElement>(null);
+  function ready() {
+    if (reflection.current.saving) toast('手记正在保存，请稍候');
+    else if (reflection.current.dirty) toast('体会还没保存，请先保存手记或清空内容');
+    else if (remark.trim()) toast('备注还没保存，请先保存为一版或清空备注');
+    else if (Array.from(desk.current?.querySelectorAll<HTMLInputElement>(
+      '.reference-body form [name]') ?? []).some((field) => field.value.trim()))
+      toast('书摘还没保存，请先保存参考资料或清空内容');
+    else return true;
+    return false;
+  }
+  // App.go awaits this guard before committing any route, including another section.
+  async function saved() {
+    const root = desk.current;
+    if (!root || root.inert || !ready()) return false;
+    root.inert = true;
+    try {
+      return (await settled()) && (await savePoints()) && (await savePosition());
+    } finally {
+      root.inert = false;
+    }
+  }
+  useBeforeLeave(saved);
+  const index = passages.findIndex((item) => item.id === passageId);
+  const previous = passages[index - 1];
+  const next = index < 0 ? undefined : passages[index + 1];
+  function turn(target?: Passage) {
+    if (target && !turning && !desk.current?.inert) go({ page: 'studio', id: target.id });
+  }
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || e.repeat ||
+          e.defaultPrevented || document.querySelector('[role="dialog"], [role="listbox"]')) return;
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      turn(e.key === 'ArrowUp' ? previous : next);
+    }
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [previous, next, go, turning]);
   async function switchMode(next: number) {
+    if (desk.current?.inert || !ready()) return;
     if (next !== mode && (await savePoints())) choose(next);
   }
   function change(
@@ -184,7 +251,7 @@ function Desk({
     }, originType !== 'autosave');
   }
   return (
-    <div className="translation stack">
+    <div className="translation stack" inert={turning} aria-busy={turning}>
       <div className="row between desk-tools">
         <div className="row return-group">
           <B
@@ -195,7 +262,15 @@ function Desk({
           >
             返回研读
           </B>
-
+          <div className="section-nav" role="group" aria-label="本篇切节">
+            {retry ? <B onClick={retry}>重试</B> : [previous, next].map((target, i) => (
+              <B key={i} icon={i ? ChevronRight : ChevronLeft}
+                aria-label={i ? '下一节' : '上一节'}
+                title={target ? formatPassageTitle(target.section_title, target.original) +
+                  (i ? ' · Alt+↓' : ' · Alt+↑') : i ? '已是末节' : '已是首节'}
+                disabled={!target} onClick={() => turn(target)} />
+            ))}
+          </div>
           <span className="ochre return-title" title={location}>
             {location}
           </span>
@@ -245,7 +320,7 @@ function Desk({
           </B>
         </div>
       </div>
-      <div className={'desk mode' + mode}>
+      <div ref={desk} className={'desk mode' + mode}>
         <section className="paper-surface pad stack">
           <h2>{book}原文</h2>
           <RubyPassageText passage={p} />
@@ -375,6 +450,7 @@ function Desk({
             </header>
             <NoteForm
               inline
+              onDraft={(dirty, saving) => { reflection.current = { dirty, saving }; }}
               passage={p.id}
               source={passageSource(name, p, book)}
               saved={notes.reload}

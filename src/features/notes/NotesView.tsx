@@ -1,33 +1,54 @@
 import { PaperSelect } from '../../components/PaperSelect';
-import { useState } from 'react';
-import { PenLine, Copy, Search, ArrowRight, BookOpen, Trash2, ShoppingBasket } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { PenLine, Copy, Search, ArrowRight, BookOpen, Trash2, ShoppingBasket, X } from 'lucide-react';
 import { B, useNav, formatNoteSource, noteTypes, useLoad, toast, fail } from '../../lib/ui';
 import { callCommand } from '../../lib/tauriApi';
-import { copyOutline } from './outline';
+import { copyJournal, copyOutline } from './outline';
 import { ART } from '../../assets/art/manifest';
 export function NotesView({ id }: { id?: string }) {
   const { open, go, revision } = useNav(),
     [type, choose] = useState(id === 'basket' ? 'basket' : ''),
     [q, set] = useState('');
   const [bookId, setBook] = useState('');
+  const [tag, setTag] = useState('');
   const { data: books } = useLoad(() => callCommand('list_books'));
-  const {
-    data: loaded,
-    pending,
-    reload,
-    error,
-  } = useLoad(
-    async () => ({
+  const [refresh, setRefresh] = useState(0);
+  const all = useLoad(() => callCommand('list_notes', { filter: {} }), [revision, refresh]);
+  const scoped = useLoad(async () => {
+    if (!q && !bookId) return;
+    return {
       q,
       bookId,
       notes: await callCommand('list_notes', {
         filter: { book_id: bookId || undefined, query: q || undefined },
       }),
-    }),
-    [q, bookId, revision],
-  );
-  const data = loaded?.notes;
-  const filtering = loaded?.q !== q || loaded?.bookId !== bookId;
+    };
+  }, [q, bookId, revision, refresh]);
+  const filtered = !!(q || bookId);
+  const { pending, error } = filtered ? scoped : all;
+  // Keep the index and open entries in place until the first search resolves.
+  const loaded = filtered && scoped.data ? scoped.data.notes : all.data;
+  const reload = () => setRefresh((n) => n + 1);
+  const popular = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const note of all.data ?? []) {
+      for (const name of new Set(note.tags)) {
+        if (name.trim()) counts.set(name, (counts.get(name) ?? 0) + 1);
+      }
+    }
+    return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 8);
+  }, [all.data]);
+  const data = tag ? loaded?.filter((n) => n.tags.includes(tag)) : loaded;
+  function chip(name: string, count?: number) {
+    return (
+      <button key={name} className="journal-tag" aria-pressed={tag === name}
+        title={count ? '#' + name + ' · ' + count + ' 则' : '#' + name}
+        onClick={() => setTag(tag === name ? '' : name)}>
+        #{name}
+      </button>
+    );
+  }
+  const filtering = filtered && (scoped.data?.q !== q || scoped.data?.bookId !== bookId);
   const categories: Record<string, string> = { '': '全部手记', basket: '本周备课篮', ...noteTypes };
   const matches = (key: string) =>
     (data ?? []).filter((n) =>
@@ -83,13 +104,30 @@ export function NotesView({ id }: { id?: string }) {
             </B>
           ))}
         </nav>
+        {popular.length > 0 && (
+          <section className="journal-tags" aria-label="常用标签">
+            <h3>常用标签</h3>
+            <div className="row">{popular.map(([name, count]) => chip(name, count))}</div>
+          </section>
+        )}
       </aside>
-      <section className="journal-pages" key={type}>
+      <section className="journal-pages" key={JSON.stringify([type, tag])}>
         <header className="row between journal-heading">
           <div className="row">
             <h2>{categories[type]}</h2>
             {data && <small>共 {notes.length} 则</small>}
+            {tag && (
+              <B className="current-tag" onClick={() => setTag('')} title="取消标签筛选">
+                <span>当前标签：#{tag}</span><X size={16} aria-hidden />
+              </B>
+            )}
           </div>
+          {type !== 'basket' && notes.length > 0 && (
+            <B kind="soft" disabled={filtering || !!error} icon={Copy}
+              onClick={() => copyJournal(days, notes.length)}>
+              复制手札
+            </B>
+          )}
           {type === 'basket' && notes.length > 0 && (
             <div className="row">
               <B
@@ -98,7 +136,7 @@ export function NotesView({ id }: { id?: string }) {
                 icon={Copy}
                 onClick={() => copyOutline(notes)}
               >
-                复制分享提纲{(q || bookId) && '（筛选结果）'}
+                复制分享提纲{(q || bookId || tag) && '（筛选结果）'}
               </B>
               <B className="accent" onClick={() => go({ page: 'lesson' })}>
                 去备课 →
@@ -115,13 +153,14 @@ export function NotesView({ id }: { id?: string }) {
               src={type === 'basket' && !q ? ART.emptyBasket : ART.emptyFish}
               alt=""
             />
-            {q || bookId || (type && type !== 'basket') ? (
+            {q || bookId || tag || (type && type !== 'basket') ? (
               <>
                 <p>没找到相符的手记。换个词，或翻翻全部手记。</p>
                 <B
                   onClick={() => {
                     set('');
                     setBook('');
+                    setTag('');
                     choose('');
                   }}
                 >
@@ -189,9 +228,7 @@ export function NotesView({ id }: { id?: string }) {
                   {n.title && <h4>{n.title}</h4>}
                   <div className="prose">{n.content}</div>
                   <footer className="row">
-                    {n.tags.map((tag, index) => (
-                      <span key={index}>#{tag}</span>
-                    ))}
+                    {[...new Set(n.tags)].filter((name) => name.trim()).map((name) => chip(name))}
                     <div className="row journal-actions">
                       <B icon={PenLine} onClick={() => open('quick', { note: n })}>
                         编辑

@@ -2,6 +2,8 @@ import { plainSource } from '../../lib/sources';
 import { memo, useEffect, useMemo, useState, useLayoutEffect, useRef } from 'react';
 import {
   BookOpen,
+  Maximize2,
+  Minimize2,
   Copy,
   Ellipsis,
   ChevronDown,
@@ -316,6 +318,39 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
   const bookId = data?.chapter.book_id;
   const savePosition = useBookPosition(data?.chapter, currentId);
   useBeforeLeave(savePosition);
+  const [zen, setZen] = useState(false);
+  const anchor = useRef<{ node: Element; top: number; fraction: number } | null>(null);
+  const soften = useRef(false);
+  function toggleZen(pointer = false) {
+    const root = roll.current;
+    if (!root) return;
+    soften.current = pointer && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    // Keep the same line of the visible original when the columns reflow.
+    if (root.scrollTop > 0) {
+      const line = root.getBoundingClientRect().top + root.clientHeight * 0.28;
+      const node = Array.from(root.querySelectorAll('.zhuangzi-original'))
+        .find((el) => el.getBoundingClientRect().bottom >= line);
+      if (node) {
+        const rect = node.getBoundingClientRect();
+        const top = Math.max(line, rect.top);
+        anchor.current = { node, top, fraction: (top - rect.top) / (rect.height || 1) };
+      }
+    }
+    setZen((value) => !value);
+  }
+  useLayoutEffect(() => {
+    if (soften.current) {
+      roll.current?.animate?.([{ opacity: 0.86 }, { opacity: 1 }], {
+        duration: 170, easing: 'cubic-bezier(.23, 1, .32, 1)',
+      });
+      soften.current = false;
+    }
+    const saved = anchor.current;
+    anchor.current = null;
+    if (!saved || !roll.current || !saved.node.isConnected) return;
+    const rect = saved.node.getBoundingClientRect();
+    roll.current.scrollTop += rect.top + rect.height * saved.fraction - saved.top;
+  }, [zen]);
   useLayoutEffect(() => choose('全部'), [bookId]);
 
   useLayoutEffect(() => {
@@ -330,10 +365,19 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
     const rect = row.getBoundingClientRect();
     if (rect.top < bounds.top) list.scrollTop += rect.top - bounds.top;
     else if (rect.bottom > bounds.bottom) list.scrollTop += rect.bottom - bounds.bottom;
-  }, [chapterId, visible, division]);
+  }, [chapterId, visible, division, zen]);
 
   useEffect(() => {
     function key(e: KeyboardEvent) {
+      if (e.defaultPrevented || e.isComposing) return;
+      if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.repeat &&
+          (e.key.toLowerCase() === 'f' || (zen && e.key === 'Escape')) &&
+          !(e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')) &&
+          !document.querySelector('[role="dialog"], [role="listbox"], .more > div, [role="tooltip"]')) {
+        e.preventDefault();
+        toggleZen();
+        return;
+      }
       if (
         !e.altKey ||
         e.ctrlKey ||
@@ -353,7 +397,7 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
     }
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [previous, next, jump]);
+  }, [previous, next, jump, zen]);
 
   const retry = error ? (
     <div role="alert">
@@ -377,6 +421,12 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
       className={footer ? 'chapter-end' : 'chapter-turn'}
       aria-label={footer ? '篇末翻篇' : '篇首翻篇'}
     >
+      {!footer && (
+        <B icon={zen ? Minimize2 : Maximize2} onClick={(e) => toggleZen(e.detail > 0)}
+          title={zen ? '退出静读（Esc / F）' : '专注静读（F）'}>
+          {zen ? '退出静读' : '专注静读'}
+        </B>
+      )}
       {!footer && passages.some((p) => p.interpretation?.content.trim()) && (
         <B
           icon={Copy}
@@ -418,8 +468,8 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
     />
   );
   return (
-    <div className="reader">
-      <aside className={visible ? 'toc' : 'folded'}>
+    <div className={zen ? 'reader zen' : 'reader'}>
+      {!zen && <aside className={visible ? 'toc' : 'folded'}>
         <div className="toc-head">
           {visible && (
             <B
@@ -529,7 +579,7 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
             </nav>
           </>
         )}
-      </aside>
+      </aside>}
       <article className="reading-roll" ref={roll}>
         {retry}
         <div className="chapter-leaf">
@@ -556,7 +606,7 @@ export function ReaderView({ chapter, id }: { chapter?: string; id?: string }) {
           {turns(true)}
         </div>
       </article>
-      {current &&
+      {!zen && current &&
         (narrow ? (
           <>
             <B

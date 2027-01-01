@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from '../App';
+import { NotesView } from '../features/notes/NotesView';
 import { ART, bookArt, chapterArt } from '../assets/art/manifest';
 import { previewCommand } from '../lib/browserPreview';
 import { formatNoteSource } from '../lib/ui';
@@ -17,6 +18,62 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+it('无标签时隐藏快筛，无 Clipboard API 时通过临时文本框复制手札', async () => {
+  vi.stubGlobal('navigator', {});
+  const copy = vi.fn(() => {
+    expect(document.querySelector('textarea')?.value).toContain('清晨散步');
+    return true;
+  });
+  Object.defineProperty(document, 'execCommand', { configurable: true, value: copy });
+  invoke.mockImplementation(async (cmd) => cmd === 'list_notes' ? [{
+    id: 'one', note_type: 'life_case', title: '', content: '清晨散步', tags: [],
+    updated_at: '2026-12-01T08:00:00Z',
+  }] : []);
+  try {
+    render(<NotesView />);
+    fireEvent.click(await screen.findByText('复制手札'));
+    expect(screen.queryByText('常用标签')).toBeNull();
+    expect(copy).toHaveReturnedWith(true);
+    expect(document.querySelector('textarea')).toBeNull();
+  } finally {
+    Reflect.deleteProperty(document, 'execCommand');
+  }
+});
+
+it('常用标签按频次取前八，精确匹配叠加类型，复制只含所见手记与出处', async () => {
+  const writeText = vi.fn();
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  const base = {
+    note_type: 'insight', title: '晨间随感', updated_at: '2026-12-01T08:00:00Z',
+    book_title: '庄子', chapter_title: '养生主', passage_order_index: 3,
+    scholar_translation: '受限译文',
+  };
+  const rows = [
+    { ...base, id: 'a', tags: ['晨读', '养生'], content: '留一点余地' },
+    { ...base, id: 'b', tags: ['晨读'], note_type: 'question', content: '何为有间' },
+    { ...base, id: 'c', tags: ['晨读会', ...'甲乙丙丁戊己庚辛'], content: '其他手记' },
+  ];
+  invoke.mockImplementation(async (cmd) => cmd === 'list_notes' ? rows : []);
+  render(<NotesView />);
+  const chips = within(await screen.findByLabelText('常用标签')).getAllByRole('button');
+  expect(chips).toHaveLength(8);
+  expect(chips[0]).toHaveTextContent('#晨读');
+  fireEvent.click(screen.getAllByText('#晨读')[1]);
+  expect(chips[0]).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.queryByText('其他手记')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /读书感悟/ }));
+  fireEvent.click(screen.getByText('复制手札'));
+  await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+  const text = writeText.mock.calls[0][0];
+  expect(text).toMatch(/2026年12月1日[\s\S]*【读书感悟】晨间随感\n留一点余地\n.*《庄子·养生主》· 第3节/);
+  expect(text).not.toMatch(/何为有间|其他手记|受限译文/);
+  fireEvent.click(screen.getByText('当前标签：#晨读'));
+  expect(screen.getByText('其他手记')).toBeVisible();
+  fireEvent.click(chips[0]);
+  fireEvent.click(chips[0]);
+  expect(screen.queryByText('当前标签：#晨读')).toBeNull();
 });
 
 it.each([

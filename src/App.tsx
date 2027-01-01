@@ -133,7 +133,8 @@ export function App() {
     if (request !== navigation.current) return;
     close();
     set(r);
-    enter((n) => n + 1);
+    // Keep the desk layout and chapter index while changing the keyed passage editor.
+    if (route.page !== 'studio' || r.page !== 'studio') enter((n) => n + 1);
     if (main.current) main.current.scrollTop = 0;
     window.scrollTo(0, 0);
   }

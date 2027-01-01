@@ -33,3 +33,20 @@ export async function copyOutline(notes: Note[]) {
       : '复制未成功，请检查剪贴板权限后重试',
   );
 }
+
+export async function copyJournal(days: Map<string, Note[]>, count: number) {
+  const lines = ['濠上 · 研读手札'];
+  for (const [day, notes] of days) {
+    lines.push(day.replace('星期', ' 星期'));
+    for (const note of notes) {
+      const source = formatNoteSource(note);
+      lines.push([
+        '【' + (noteTypes[note.note_type] ?? '随笔') + '】' + note.title.trim(),
+        note.content.trim(),
+        source && '　——' + source,
+      ].filter(Boolean).join('\n'));
+    }
+  }
+  const copied = await copyText(lines.join('\n\n'));
+  toast(copied ? `已复制手札，共 ${count} 则` : '复制未成功，请检查剪贴板权限后重试');
+}

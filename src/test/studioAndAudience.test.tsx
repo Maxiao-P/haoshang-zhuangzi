@@ -2,6 +2,9 @@ import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RubyPassageText } from '../components/RubyPassageText';
 import { TranslateStudio } from '../features/studio/TranslateStudio';
+import { App } from '../App';
+import { previewCommand } from '../lib/browserPreview';
+import type { Commands } from '../types/contracts';
 import { AudienceWindow } from '../features/lecture/AudienceWindow';
 import type { LivePresentationState, Studio, PublicBlock } from '../types/contracts';
 const { invoke, listen } = vi.hoisted(() => ({ invoke: vi.fn(), listen: vi.fn() }));
@@ -50,6 +53,58 @@ beforeEach(() => {
   );
 });
 afterEach(() => localStorage.removeItem('haoshang.studio.referenceTab'));
+
+it('连续切节等待白话和要点，失败或体会未保存留在原节，保留书写布局与书签', async () => {
+  const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  let failed = true;
+  let release!: () => void;
+  const delay = new Promise<void>((resolve) => { release = resolve; });
+  invoke.mockImplementation(async (cmd: keyof Commands, args) => {
+    if (cmd === 'save_interpretation') {
+      if (failed) throw new Error('写入失败');
+      await delay;
+    }
+    return previewCommand(cmd, args);
+  });
+  try {
+    render(<App />);
+    fireEvent.click(screen.getByText('研读经典'));
+    fireEvent.click(await screen.findByText('去读懂这一段 →'));
+    fireEvent.click(await screen.findByText('宽屏三栏'));
+    const writer = await screen.findByLabelText('我的白话');
+    const next = screen.getByLabelText('下一节');
+    expect(next.title).toContain('齐谐');
+    expect(screen.getByLabelText('上一节')).toBeDisabled();
+    fireEvent.change(writer, { target: { value: '我读到了鲲' } });
+    fireEvent.change(screen.getByLabelText('我记下的要点'), { target: { value: '变化' } });
+    fireEvent.click(next);
+    await screen.findByText('保存失败，点击重试');
+    expect(writer).toHaveValue('我读到了鲲');
+    failed = false;
+    const note = screen.getByLabelText('手记内容');
+    fireEvent.change(note, { target: { value: '未完' } });
+    fireEvent.keyDown(note, { altKey: true, key: 'ArrowDown' });
+    await screen.findByText(/体会还没保存/);
+    expect(note).toHaveValue('未完');
+    fireEvent.change(note, { target: { value: '' } });
+    fireEvent.keyDown(writer, { altKey: true, key: 'ArrowDown' });
+    await act(async () => {});
+    expect(writer).toBeInTheDocument();
+    await act(async () => release());
+    await screen.findByText(/第2节 · 《齐谐》志怪/);
+    expect(screen.getByLabelText('我的白话')).toHaveValue('');
+    expect(invoke).toHaveBeenCalledWith('upsert_note', {
+      input: expect.objectContaining({ passage_id: 'ch_01_p001', content: '变化' }),
+    });
+    fireEvent.click(screen.getByLabelText('上一节'));
+    await screen.findByDisplayValue('我读到了鲲');
+    expect(invoke).toHaveBeenCalledWith('update_reading_position', {
+      chapterId: 'ch_01', passageId: 'ch_01_p002',
+    });
+  } finally {
+    scroll.mockRestore();
+  }
+});
 
 it.each([
   ['古注参考', 'ancient_note'],
