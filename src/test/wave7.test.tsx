@@ -35,8 +35,8 @@ it('纸样、字形、字号、行距同步到正文，拨片更新试读文字'
 });
 
 it('关于与更新展示经典寄语、预览版本和常用快捷键', async () => {
-  expect(previewCommand('get_app_version')).toBe('0.4.0');
-  invoke.mockResolvedValue('0.4.0');
+  expect(previewCommand('get_app_version')).toBe('0.5.0');
+  invoke.mockResolvedValue('0.5.0');
   render(<SettingsModal close={vi.fn()} />);
   expect(await screen.findByText(/陪妈妈从容读经典、欢喜做分享/)).toBeVisible();
   const card = screen.getByRole('region', { name: '常用快捷键' });
@@ -47,9 +47,9 @@ it('关于与更新展示经典寄语、预览版本和常用快捷键', async (
 });
 
 it('设置首屏保留更新与藏书票，切换分区保留未提交的模型名', async () => {
-  invoke.mockResolvedValue('0.4.0');
+  invoke.mockResolvedValue('0.5.0');
   render(<SettingsModal close={vi.fn()} />);
-  expect(await screen.findByText('v0.4.0')).toBeVisible();
+  expect(await screen.findByText('v0.5.0')).toBeVisible();
   expect(screen.getByText('马小屁')).toBeVisible();
   const ai = screen.getByRole('button', { name: 'AI 助教' });
   fireEvent.click(ai);
