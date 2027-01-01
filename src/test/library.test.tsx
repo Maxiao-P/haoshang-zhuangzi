@@ -354,3 +354,46 @@ it('Ctrl+K 字面高亮四组结果，方向键跨组，输入法确认不跳转
   expect(screen.queryByRole('dialog')).toBeNull();
   await waitFor(() => expect(invoke).toHaveBeenCalledWith('get_passage_studio', { passageId: 'lunyu_01_p001' }));
 });
+
+it('本周只挑几则，预览和剪贴板逐字一致，不动篮内外手记', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  const rows = ['濠梁之乐', '私人案例', '篮外'].map((content, i) => ({
+    id: String(i), content, title: '', note_type: 'insight', in_weekly_basket: i !== 2,
+    updated_at: '2026-12-01T08:00:00Z', tags: [], scholar_translation: '仅限本机',
+  }));
+  invoke.mockImplementation(async cmd => cmd === 'list_notes' ? rows : []);
+  render(<NotesView id="basket" />);
+  fireEvent.click(await screen.findByText('挑几则分享'));
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByText('复制所选提纲')).toBeDisabled();
+  expect(dialog.getAllByRole('checkbox')).toHaveLength(2);
+  fireEvent.click(dialog.getByText('濠梁之乐'));
+  fireEvent.click(dialog.getByText('预览提纲'));
+  const expected = '本周共读 · 分享提纲\n\n【读书感悟】\n1. 濠梁之乐';
+  expect(dialog.getByText(/本周共读/).textContent).toBe(expected);
+  fireEvent.click(dialog.getByText('返回挑选'));
+  expect(dialog.getByRole('checkbox', { name: /濠梁/ })).toBeChecked();
+  fireEvent.click(dialog.getByText('复制所选提纲'));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(writeText).toHaveBeenCalledWith(expected);
+  expect(invoke.mock.calls.every(([cmd]) => cmd.startsWith('list_'))).toBe(true);
+  fireEvent.click(screen.getByText('挑几则分享'));
+  expect(screen.getByText('复制所选提纲')).toBeDisabled();
+});
+
+it('挑选分享时按 Escape 退出，不复制、不更改手记', async () => {
+  const writeText = vi.fn();
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  invoke.mockImplementation(async cmd => cmd === 'list_notes' ? ['秋水', '逍遥游'].map(id => ({
+    id, content: id, title: '', tags: [], note_type: 'quote', in_weekly_basket: true,
+    updated_at: '2026-12-01T08:00:00Z',
+  })) : []);
+  render(<NotesView id="basket" />);
+  fireEvent.click(await screen.findByText('挑几则分享'));
+  fireEvent.click(screen.getAllByRole('checkbox')[0]);
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+  expect(writeText).not.toHaveBeenCalled();
+  expect(screen.getByText('秋水')).toBeVisible();
+  expect(screen.getByText('逍遥游')).toBeVisible();
+});

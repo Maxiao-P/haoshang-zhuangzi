@@ -3,12 +3,14 @@ import { useMemo, useState } from 'react';
 import { PenLine, Copy, Search, ArrowRight, BookOpen, Trash2, ShoppingBasket, X } from 'lucide-react';
 import { B, useNav, formatNoteSource, noteTypes, useLoad, toast, fail } from '../../lib/ui';
 import { callCommand } from '../../lib/tauriApi';
+import { ShareSelection } from './ShareSelection';
 import { copyJournal, copyOutline } from './outline';
 import { ART } from '../../assets/art/manifest';
 export function NotesView({ id }: { id?: string }) {
   const { open, go, revision } = useNav(),
     [type, choose] = useState(id === 'basket' ? 'basket' : ''),
     [q, set] = useState('');
+  const [sharing, share] = useState(false);
   const [bookId, setBook] = useState('');
   const [tag, setTag] = useState('');
   const { data: books } = useLoad(() => callCommand('list_books'));
@@ -138,6 +140,10 @@ export function NotesView({ id }: { id?: string }) {
               >
                 复制分享提纲{(q || bookId || tag) && '（筛选结果）'}
               </B>
+              {notes.length > 1 && (
+                <B disabled={filtering || !!error} onClick={() => share(true)}>挑几则分享</B>
+              )}
+              {sharing && <ShareSelection notes={notes} close={() => share(false)} />}
               <B className="accent" onClick={() => go({ page: 'lesson' })}>
                 去备课 →
               </B>

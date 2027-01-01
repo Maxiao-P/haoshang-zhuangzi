@@ -2,7 +2,7 @@ import { formatNoteSource, noteTypes, toast } from '../../lib/ui';
 import { copyText } from '../../lib/copyText';
 import type { Note } from '../../types/contracts';
 
-function outline(notes: Note[]) {
+export function outline(notes: Note[]) {
   const groups = new Map<string, string[]>([
     ['quote', []],
     ['insight', []],
@@ -29,9 +29,10 @@ export async function copyOutline(notes: Note[]) {
   const copied = await copyText(outline(notes));
   toast(
     copied
-      ? `已复制 ${notes.length} 条备课提纲，可直接发给群友或交给 AI 备课`
+      ? `已复制 ${notes.length} 条备课提纲`
       : '复制未成功，请检查剪贴板权限后重试',
   );
+  return copied;
 }
 
 export async function copyJournal(days: Map<string, Note[]>, count: number) {
