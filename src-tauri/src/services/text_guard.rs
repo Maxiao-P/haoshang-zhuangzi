@@ -26,8 +26,15 @@ static CACHE: Mutex<Cache> = Mutex::new(None);
 impl Guard {
     pub fn load(c: &Connection) -> db::Result<Arc<Self>> {
         // Legacy personal extracts have no permission flags. Treat them as local-only.
+        // Tiny dictionary glosses such as 鲜：很少 identify an annotation only
+        // together with its headword. Always index restricted translations verbatim.
         let mut sql=String::from("SELECT source_title||' '||author,content FROM builtin_references WHERE export_allowed=0 OR ai_allowed=0
-        UNION ALL SELECT source_title,json_extract(j.value,'$.text') FROM builtin_references r,json_each(r.annotations_json) j WHERE (export_allowed=0 OR ai_allowed=0) AND json_type(j.value,'$.text')='text'
+        UNION ALL SELECT source_title,
+          CASE WHEN kind IN ('plain','commentary') AND ai_allowed=1
+            AND length(trim(json_extract(j.value,'$.text'),'。！？；， ')) <= 2
+            AND length(json_extract(j.value,'$.term')) > 0
+          THEN json_extract(j.value,'$.term') || json_extract(j.value,'$.text')
+          ELSE json_extract(j.value,'$.text') END FROM builtin_references r,json_each(r.annotations_json) j WHERE (export_allowed=0 OR ai_allowed=0) AND json_type(j.value,'$.text')='text'
         UNION ALL SELECT '本地摘录',content FROM reference_entries
         UNION ALL SELECT '本地摘录要点',key_points FROM reference_entries");
         if c.query_row(

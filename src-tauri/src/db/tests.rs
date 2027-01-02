@@ -52,7 +52,7 @@ fn v3_preserves_linked_data_and_online_backup() -> Result<()> {
     assert_eq!(one(&c, "PRAGMA user_version", [])?["user_version"], 4);
     assert_eq!(one(&c, "PRAGMA foreign_keys", [])?["foreign_keys"], 1);
     assert!(rows(&c, "PRAGMA foreign_key_check", [])?.is_empty());
-    assert_eq!(list_books(&c)?.len(), 5);
+    assert_eq!(list_books(&c)?.len(), 11);
     assert_eq!(list_chapters(&c, Some("zhuangzi".into()))?.len(), 33);
     assert_eq!(
         rows(&copy, "SELECT * FROM chapters ORDER BY id", [])?,
@@ -133,7 +133,7 @@ fn book_pack_updates_and_scoped_queries() -> Result<()> {
     let chapters = list_chapters(&c, book.clone())?;
     assert_eq!(chapters.len(), 1);
     assert_eq!(chapters[0]["book_title"], "试读");
-    assert_eq!(list_chapters(&c, None)?.len(), 71);
+    assert_eq!(list_chapters(&c, None)?.len(), 121);
     update_reading_position(&c, "ch_01".into(), Some("ch_01_p001".into()))?;
     update_reading_position(&c, "test_ch".into(), Some("test_p".into()))?;
     assert!(update_reading_position(&c, "ch_01".into(), Some("test_p".into())).is_err());
@@ -151,7 +151,7 @@ fn book_pack_updates_and_scoped_queries() -> Result<()> {
         )?;
     }
     let books = list_books(&c)?;
-    assert_eq!(books.len(), 6);
+    assert_eq!(books.len(), 12);
     let test_book = books.iter().find(|b| b["id"] == "test").unwrap();
     assert_eq!(test_book["divisions"], json!(["上卷"]));
     for key in [
@@ -184,7 +184,61 @@ fn book_pack_updates_and_scoped_queries() -> Result<()> {
         json!([])
     );
     c.execute("UPDATE books SET enabled=0 WHERE id='test'", [])?;
-    assert_eq!(list_books(&c)?.len(), 5);
+    assert_eq!(list_books(&c)?.len(), 11);
     assert!(list_chapters(&c, book)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn five_book_upgrade_preserves_user_data_on_reopen() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("five.db");
+    let c = open(&path)?;
+    c.execute_batch(
+        "CREATE TEMP TABLE added AS SELECT id FROM books WHERE order_index > 5;
+         CREATE TEMP TABLE added_ch AS SELECT id FROM chapters WHERE book_id IN added;
+         DELETE FROM builtin_references WHERE passage_id IN (SELECT id FROM passages WHERE chapter_id IN added_ch);
+         DELETE FROM passages WHERE chapter_id IN added_ch;
+         DELETE FROM chapters WHERE id IN added_ch;
+         DELETE FROM app_meta WHERE key IN (SELECT 'book_seed_hash:' || id FROM added);
+         DELETE FROM books WHERE id IN added;
+         INSERT INTO notes VALUES('n','ch_03_p005',NULL,'insight','标题','手记','[]',1,'t','t');
+         UPDATE lessons SET title='我的讲稿' WHERE id='demo';",
+    )?;
+    assert_eq!(list_books(&c)?.len(), 5);
+    save_interpretation(
+        &c,
+        "ch_03_p005".into(),
+        "自译".into(),
+        "user".into(),
+        "".into(),
+        true,
+    )?;
+    update_reading_position(&c, "ch_03".into(), Some("ch_03_p005".into()))?;
+    let snapshot = |db: &Connection| {
+        [
+            "notes",
+            "interpretations",
+            "interpretation_versions",
+            "lessons",
+            "lesson_blocks",
+            "app_settings",
+        ]
+        .map(|table| rows(db, &format!("SELECT * FROM {table} ORDER BY rowid"), []).unwrap())
+    };
+    let before = snapshot(&c);
+    assert!(before.iter().all(|table| !table.is_empty()));
+    drop(c);
+    for _ in 0..2 {
+        let db = open(&path)?;
+        assert_eq!(list_books(&db)?.len(), 11);
+        assert_eq!(list_chapters(&db, None)?.len(), 120);
+        assert_eq!(
+            one(&db, "SELECT count(*) AS n FROM passages", [])?["n"],
+            1135
+        );
+        assert_eq!(snapshot(&db), before);
+        assert!(rows(&db, "PRAGMA foreign_key_check", [])?.is_empty());
+    }
     Ok(())
 }

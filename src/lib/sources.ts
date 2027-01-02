@@ -7,5 +7,6 @@ export function scholarSource(author: string) {
 }
 
 export function ancientSource({ author, source_title }: { author: string; source_title: string }) {
+  if (author?.trim() && source_title.trim().startsWith(author.trim() + ' · ')) return source_title.trim();
   return [author?.trim(), source_title.trim()].filter(Boolean).join(' · ');
 }

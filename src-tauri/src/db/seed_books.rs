@@ -9,6 +9,12 @@ const BUILTIN_PACKS: &[&str] = &[
     include_str!("../../data/books/daxue.json"),
     include_str!("../../data/books/zhongyong.json"),
     include_str!("../../data/books/lunyu.json"),
+    include_str!("../../data/books/mengzi.json"),
+    include_str!("../../data/books/shijing.json"),
+    include_str!("../../data/books/shangshu.json"),
+    include_str!("../../data/books/liji.json"),
+    include_str!("../../data/books/zhouyi.json"),
+    include_str!("../../data/books/chunqiu.json"),
 ];
 
 #[derive(Deserialize)]

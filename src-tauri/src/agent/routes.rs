@@ -63,6 +63,9 @@ pub(super) fn route(s: &Session, p: &Parts, data: &[u8]) -> Reply {
             };
             let mut ps=db::rows(&c,"SELECT id,order_index,section_title,original,ruby_json reading_aids FROM passages WHERE chapter_id=? ORDER BY order_index",[id])?;
             for b in &mut ps {
+                if let Some(aids) = b["reading_aids"].as_array_mut() {
+                    aids.retain(|aid| guard.inspect(aid).is_none());
+                }
                 if guard.inspect(&b["section_title"]).is_some() {
                     b["section_title"] = json!("")
                 }

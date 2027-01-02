@@ -49,6 +49,12 @@ const lines: Record<string, string[]> = {
     '学而时习之，不亦说乎', '为政以德，譬如北辰', '八佾舞于庭', '里仁为美',
     '虽在缧绁之中，非其罪也', '雍也可使南面', '述而不作，信而好古',
   ],
+  mengzi: ['何必曰利', '与民同乐', '养浩然之气', '得道者多助', '道性善，言必称尧舜', '富贵不能淫', '不以规矩，不能成方圆'],
+  shijing: ['关关雎鸠，在河之洲', '泛彼柏舟，亦泛其流', '彼黍离离，彼稷之苗', '陟彼岵兮，瞻望父兮', '月出皎兮，佼人僚兮', '呦呦鹿鸣，食野之苹', '鸿雁于飞，肃肃其羽'],
+  shangshu: ['尧舜如何择贤', '随山刊木，奠高山大川', '听商王誓师与迁都', '惟人，万物之灵', '敬明乃罚'],
+  liji: ['毋不敬，俨若思', '曾子易箦', '顺时而取，节用有度', '教学相长', '凡音之起，由人心生也', '大道之行也，天下为公', '礼，时为大'],
+  zhouyi: ['潜龙勿用', '小往大来', '雷电噬嗑', '山上有泽', '扬于王庭', '火在水上', '天尊地卑，乾坤定矣'],
+  chunqiu: ['春，王正月', '长勺之战', '晋楚争衡', '诸侯会盟', '子罕不受玉', '鲁国的暮年'],
 };
 
 export function HomeView() {
@@ -139,19 +145,22 @@ export function HomeView() {
       {data.books?.length > 1 && (
         <section className="home-library" aria-label="书房藏书">
           <h2>书房藏书</h2>
-          {data.books.map((book) => (
-            <button
-              key={book.id}
-              className="book-slip"
-              data-work={book.id}
-              aria-current={last && book.id === c.book_id ? true : undefined}
-              disabled={!book.chapter_count}
-              onClick={() => go(bookRoute(book.id, data.chapters))}
-            >
-              <strong>{book.title}</strong>
-              <small>{last && book.id === c.book_id ? '在读' : book.chapter_count + ' 篇'}</small>
-            </button>
-          ))}
+          <div className="book-slips">
+            {data.books.map((book, i) => (
+              <button
+                key={book.id}
+                className="book-slip"
+                data-work={book.id}
+                data-group-start={i > 0 && book.category !== data.books[i - 1].category || undefined}
+                aria-current={last && book.id === c.book_id ? true : undefined}
+                disabled={!book.chapter_count}
+                onClick={() => go(bookRoute(book.id, data.chapters))}
+              >
+                <strong>{book.title}</strong>
+                <small>{last && book.id === c.book_id ? '在读' : book.chapter_count + ' 篇'}</small>
+              </button>
+            ))}
+          </div>
           <B onClick={() => go({ page: 'shelf' })}>走进藏书架 →</B>
         </section>
       )}

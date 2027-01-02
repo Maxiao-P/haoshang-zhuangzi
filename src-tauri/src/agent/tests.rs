@@ -62,8 +62,8 @@ fn loopback_session() -> db::Result<()> {
     for (key, n) in [("templates", 4), ("slide_layout", 8), ("slide_bg", 4)] {
         assert_eq!(schema[key].as_array().unwrap().len(), n)
     }
-    assert_eq!(get("books").1.as_array().unwrap().len(), 5);
-    assert_eq!(get("chapters").1.as_array().unwrap().len(), 70);
+    assert_eq!(get("books").1.as_array().unwrap().len(), 11);
+    assert_eq!(get("chapters").1.as_array().unwrap().len(), 120);
     assert_eq!(get("chapters?book_id=zhuangzi").1.as_array().unwrap().len(), 33);
     let before = db::settings(&c)?;
     for i in 1..=33 {

@@ -71,8 +71,8 @@ fn seed_and_resume() -> Result<()> {
     c.execute("DELETE FROM notes", [])?;
     drop(c);
     let c = open(&dir.path().join("test.db"))?;
-    assert_eq!(list_books(&c)?.len(), 5);
-    assert_eq!(list_chapters(&c, None)?.len(), 70);
+    assert_eq!(list_books(&c)?.len(), 11);
+    assert_eq!(list_chapters(&c, None)?.len(), 120);
     assert_eq!(list_chapters(&c, Some("zhuangzi".into()))?.len(), 33);
     assert!(list_notes(&c, None)?.is_empty() && list_lessons(&c)?.is_empty());
     let mut terms = vec![];
@@ -272,7 +272,7 @@ fn online_backup_and_archive() -> Result<()> {
     let file = out.join("haoshang.sqlite");
     assert!(file.exists());
     let copy = Connection::open(file)?;
-    assert_eq!(list_chapters(&copy, None)?.len(), 70);
+    assert_eq!(list_chapters(&copy, None)?.len(), 120);
     assert_eq!(list_chapters(&copy, Some("zhuangzi".into()))?.len(), 33);
     assert_eq!(
         copy.query_row("SELECT content FROM interpretations", [], |r| r
@@ -287,7 +287,7 @@ use haoshang_zhuangzi_lib::commands::{ai::reject_private_references, decks::*};
 fn whole_book_readings_and_permissions() -> Result<()> {
     let (dir, c) = fixture();
     assert!(!dir.path().join("backups").exists());
-    assert_eq!(list_chapters(&c, None)?.len(), 70);
+    assert_eq!(list_chapters(&c, None)?.len(), 120);
     let chapters = list_chapters(&c, Some("zhuangzi".into()))?;
     assert_eq!(chapters.len(), 33);
     let mut count = 0;
@@ -715,13 +715,20 @@ fn corpus_integrity_after_upgrade() -> Result<()> {
         };
         assert_eq!(r["source_title"], title);
     }
-    assert_eq!(counts, [794, 794, 266]);
+    assert_eq!(counts, [1135, 1135, 266]);
     let ancient_count: i64 = c.query_row(
         "SELECT count(*) FROM builtin_references WHERE kind='ancient_note'",
         [],
         |r| r.get(0),
     )?;
-    assert_eq!(ancient_count, 632);
+    assert_eq!(ancient_count, 973);
+    let locked: i64 = c.query_row(
+        "SELECT count(*) FROM builtin_references WHERE kind='scholar_translation'
+         AND export_allowed=0 AND ai_allowed=0",
+        [],
+        |r| r.get(0),
+    )?;
+    assert_eq!(locked, 266);
     let ruby: String = c.query_row(
         "SELECT ruby_json FROM passages WHERE id='ch_17_p007'",
         [],

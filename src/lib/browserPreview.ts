@@ -19,6 +19,8 @@ import ruby from '../../src-tauri/data/ruby.tsv?raw';
 import type { Book, Chapter, Commands, Note, Passage, Settings } from '../types/contracts';
 
 type Reading = {
+  id?: string;
+  ruby?: Passage['ruby_items'];
   ancient?: { author: string; source_title: string; content: string };
   original: string;
   plain_translation: string;
@@ -73,112 +75,39 @@ yang.splice(6, 0, {
   annotations: [{ term: '右师', text: '官名，此处代指担任这一官职的人。' }],
 });
 
-const works = [
-  ['zhuangzi', '庄子', '南华真经 · 三十三篇', '道家', '战国', '庄周'],
-  ['daodejing', '道德经', '道经与德经选读', '道家', '春秋', '老子'],
-  ['daxue', '大学', '三纲领选读', '四书', '先秦', '曾子学派'],
-  ['zhongyong', '中庸', '首章选读', '四书', '战国', '子思'],
-  ['lunyu', '论语', '学而与为政选读', '四书', '先秦', '孔子弟子及再传弟子'],
-].map(([id, title, subtitle, category, dynasty, author]) => ({
-  id,
-  title,
-  subtitle,
-  category,
-  dynasty,
-  author,
-}));
+type PreviewPack = {
+  book: Pick<Book, 'id' | 'title' | 'category' | 'author' | 'dynasty' | 'subtitle' | 'description' | 'order_index'>;
+  chapters: (Pick<Chapter, 'id' | 'title' | 'division' | 'order_index'> & {
+    passages: (Omit<Reading, 'scholars'> & {
+      id: string;
+      section_title: string;
+      ancient_note?: { author?: string; source: string; content: string };
+    })[];
+  })[];
+};
+const packs = Object.values(import.meta.glob<PreviewPack>(
+  '../../src-tauri/data/books/*.json',
+  { eager: true, import: 'default' },
+)).sort((a, b) => a.book.order_index - b.book.order_index);
 
-function sample(
-  book: string,
-  division: string,
-  title: string,
-  author: string,
-  source_title: string,
-  rows: [string, string, string, string, string][],
-) {
-  const order_index = source.filter((c) => c.book === book).length + 1;
-  const id = book + '_' + String(order_index).padStart(2, '0');
-  const passages = rows.map(([heading, original, plain_translation, commentary, content], i) => {
-    titles[id + '_p' + String(i + 1).padStart(3, '0')] = heading;
-    return {
-      original,
-      plain_translation,
-      commentary,
-      ancient: { author, source_title, content },
-      annotations: [],
-      scholars: [],
-    };
-  });
-  source.push({ book, division, title, id, order_index, passages });
+const works = [{
+  id: 'zhuangzi', title: '庄子', subtitle: '南华真经 · 三十三篇', category: '道家',
+  dynasty: '战国', author: '庄周', description: '',
+}];
+for (const { book, chapters } of packs) {
+  works.push(book);
+  for (const chapter of chapters) {
+    const passages = chapter.passages.map(({ ancient_note: note, ...row }) => {
+      titles[row.id] = row.section_title;
+      return {
+        ...row,
+        ancient: note && { author: note.author ?? '', source_title: note.source, content: note.content },
+        scholars: [],
+      };
+    });
+    source.push({ ...chapter, book: book.id, passages });
+  }
 }
-sample('daodejing', '道经', '第一章', '王弼', '《老子注》', [
-  [
-    '道可道',
-    '道可道，非常道。名可名，非常名。',
-    '能够说出的道，并非常恒的道。能够命名的名，并非常恒的名。',
-    '开篇先问语言能说到哪里。',
-    '可道之道，可名之名，指事造形，非其常也。',
-  ],
-  [
-    '无名与有名',
-    '无名天地之始，有名万物之母。',
-    '无名是天地的开端，有名是万物的母亲。',
-    '从未有形名处看万物的发生。',
-    '凡有皆始于无，故未形无名之时，则为万物之始。',
-  ],
-]);
-sample('daodejing', '德经', '第三十八章', '王弼', '《老子注》', [
-  [
-    '上德不德',
-    '上德不德，是以有德。下德不失德，是以无德。',
-    '德行深厚的人不自居有德，因而有德。德行浅的人处处要守住德的名目，反而无德。',
-    '留意“不德”与“不失德”的差异。',
-    '德者，得也。常得而无丧，利而无害，故以德为名焉。',
-  ],
-]);
-sample('daxue', '经文', '大学', '朱熹', '《大学章句》', [
-  [
-    '大学之道',
-    '大学之道，在明明德，在亲民，在止于至善。',
-    '大学的宗旨，在于彰明美德，使人日新，达到至善的境地。',
-    '三个“在”字依次提出全篇纲领。',
-    '大学者，大人之学也。',
-  ],
-  [
-    '知止而后有定',
-    '知止而后有定，定而后能静，静而后能安，安而后能虑，虑而后能得。',
-    '知道目标，心志便能安定，然后才能静心、安处、思虑周详，最终有所收获。',
-    '从确立方向说到切身体会。',
-    '止者，所当止之地，即至善之所在也。',
-  ],
-]);
-sample('zhongyong', '经文', '中庸', '朱熹', '《中庸章句》', [
-  [
-    '天命之谓性',
-    '天命之谓性，率性之谓道，修道之谓教。',
-    '上天赋予的叫性，遵循本性叫道，修明这个道叫教。',
-    '性、道、教三者层层相承。',
-    '命，犹令也。性，即理也。',
-  ],
-]);
-sample('lunyu', '语录', '学而', '朱熹', '《论语集注》', [
-  [
-    '学而时习之',
-    '子曰：“学而时习之，不亦说乎？有朋自远方来，不亦乐乎？人不知而不愠，不亦君子乎？”',
-    '孔子说，学了又时常练习，不也愉快吗？有朋友从远方来，不也快乐吗？别人不了解自己也不恼怒，不也是君子吗？',
-    '三问从自学、交友说到个人修养。',
-    '习，鸟数飞也。学之不已，如鸟数飞也。',
-  ],
-]);
-sample('lunyu', '语录', '为政', '朱熹', '《论语集注》', [
-  [
-    '为政以德',
-    '子曰：“为政以德，譬如北辰，居其所而众星共之。”',
-    '孔子说，以德治理政事，就像北极星居于原位，群星围绕着它。',
-    '用北辰与群星比喻德行的感召力。',
-    '政之为言正也，所以正人之不正也。',
-  ],
-]);
 
 const chapters: Chapter[] = source.map(
   ({ id, title, order_index, passages, book = 'zhuangzi', division }) => ({
@@ -195,7 +124,7 @@ const chapters: Chapter[] = source.map(
 );
 const passages: Passage[] = source.flatMap((c) =>
   c.passages.map((r, i) => {
-    const id = c.id + '_p' + String(i + 1).padStart(3, '0');
+    const id = r.id ?? c.id + '_p' + String(i + 1).padStart(3, '0');
     return {
       id,
       order_index: i + 1,
@@ -205,11 +134,7 @@ const passages: Passage[] = source.flatMap((c) =>
       builtin_plain: r.plain_translation,
       builtin_annotations: r.annotations,
       content_traditional: '',
-      ruby_items: c.book
-        ? r.original.includes('不亦说乎')
-          ? [{ term: '说', pinyin: 'yuè', gloss: '同“悦”，愉快。' }]
-          : []
-        : terms.filter((t) => r.original.includes(t.term === '儵' ? '儵鱼' : t.term)),
+      ruby_items: r.ruby ?? (c.book ? [] : terms.filter((t) => r.original.includes(t.term === '儵' ? '儵鱼' : t.term))),
       annotations: [],
       interpretation: null,
       reference_count: 0,
@@ -233,9 +158,21 @@ const settings: Settings = {
   last_passage_id: null,
   ...JSON.parse(localStorage.getItem(key) ?? '{}'),
 };
+// Older previews used synthetic chapter ids. Discard only invalid preview cursors.
+if (!chapters.some((c) => c.id === settings.last_chapter_id)) {
+  const first = chapters.find((c) => c.book_id === settings.last_book_id) ?? chapters[0];
+  settings.last_book_id = first.book_id;
+  settings.last_chapter_id = first.id;
+  settings.last_passage_id = null;
+}
 settings.book_positions ??= {
-  zhuangzi: { chapter_id: settings.last_chapter_id, passage_id: settings.last_passage_id },
+  [settings.last_book_id ?? 'zhuangzi']: { chapter_id: settings.last_chapter_id, passage_id: settings.last_passage_id },
 };
+for (const [id, position] of Object.entries(settings.book_positions)) {
+  if (!chapters.some((c) => c.id === position.chapter_id && c.book_id === id)) {
+    delete settings.book_positions[id];
+  }
+}
 let notes: Note[] = [];
 const versions = new Map<string, Version[]>();
 function previewBooks(): Book[] {
@@ -243,7 +180,6 @@ function previewBooks(): Book[] {
     const list = chapters.filter((c) => c.book_id === work.id);
     return {
       ...work,
-      description: '',
       cover_key: i ? 'book_' + work.id : work.id,
       divisions: [...new Set(list.map((c) => c.division))],
       order_index: i + 1,

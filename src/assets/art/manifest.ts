@@ -5,6 +5,12 @@ import bookDaodejing from './book-daodejing.webp';
 import bookDaxue from './book-daxue.webp';
 import bookZhongyong from './book-zhongyong.webp';
 import bookLunyu from './book-lunyu.webp';
+import bookMengzi from './book-mengzi.webp';
+import bookShijing from './book-shijing.webp';
+import bookShangshu from './book-shangshu.webp';
+import bookLiji from './book-liji.webp';
+import bookZhouyi from './book-zhouyi.webp';
+import bookChunqiu from './book-chunqiu.webp';
 import hallBanner from './a02-hall-banner.png';
 import waitingBoat from './a03-waiting-boat.png';
 import xiaoyao from './b01-xiaoyao.png';
@@ -55,6 +61,12 @@ export const ART = {
   bookDaxue,
   bookZhongyong,
   bookLunyu,
+  bookMengzi,
+  bookShijing,
+  bookShangshu,
+  bookLiji,
+  bookZhouyi,
+  bookChunqiu,
   hallBanner,
   waitingBoat,
   xiaoyao,
@@ -111,6 +123,18 @@ export function bookArt(bookIdOrCoverKey?: string | null): string {
       return ART.bookZhongyong;
     case 'lunyu':
       return ART.bookLunyu;
+    case 'mengzi':
+      return ART.bookMengzi;
+    case 'shijing':
+      return ART.bookShijing;
+    case 'shangshu':
+      return ART.bookShangshu;
+    case 'liji':
+      return ART.bookLiji;
+    case 'zhouyi':
+      return ART.bookZhouyi;
+    case 'chunqiu':
+      return ART.bookChunqiu;
     default:
       return ART.shanye;
   }
@@ -118,7 +142,7 @@ export function bookArt(bookIdOrCoverKey?: string | null): string {
 
 /** 全书三十三篇「一篇一画」专属映射，兼容 ch_01、篇序、简繁体篇名与拼音。 */
 export function chapterArt(chapterId: string | number | null | undefined, bookId?: string): string {
-  const prefix = /^(daodejing|daxue|zhongyong|lunyu)_/.exec(String(chapterId))?.[1];
+  const prefix = /^(daodejing|daxue|zhongyong|lunyu|mengzi|shijing|shangshu|liji|zhouyi|chunqiu)_/.exec(String(chapterId))?.[1];
   if (prefix || (bookId && bookId !== 'zhuangzi' && !/^ch_\d+$/.test(String(chapterId))))
     return bookArt(prefix || bookId);
   const id = String(chapterId ?? '')

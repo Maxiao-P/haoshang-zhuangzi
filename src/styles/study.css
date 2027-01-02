@@ -2981,12 +2981,28 @@ button, summary, [role='button'] {
   letter-spacing: .08em;
 }
 .home-library > .btn, .home-bottom .between .btn { padding-inline: 8px 0; color: var(--accent); }
+.book-slips {
+  display: flex;
+  flex: 1;
+  justify-content: space-evenly;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.book-slip[data-group-start] {
+  border-left: 1px solid var(--hairline);
+  padding-left: clamp(12px, 1.6vw, 36px);
+}
+@media (max-width: 1450px) {
+  .book-slips { order: 1; flex-basis: 100%; justify-content: space-between; }
+}
 .book-slip {
   display: grid;
-  grid-template-columns: 14px auto;
-  column-gap: 14px;
+  grid-template-columns: clamp(10px, .9vw, 16px) auto;
+  column-gap: clamp(6px, .8vw, 14px);
+  white-space: nowrap;
   align-items: center;
-  padding: 4px 16px 4px 4px;
+  padding: 4px;
   text-align: left;
 }
 .book-slip::before {
@@ -3082,7 +3098,7 @@ button, summary, [role='button'] {
 }
 @media (max-width: 800px) {
   .manuscript .preview, .blank-slide { width: 100%; }
-  .home-library h2 { width: 100%; }
+  .book-slips { justify-content: flex-start; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .home header :is(h1, .reading-source, p, .row), .home header > img {

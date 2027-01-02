@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { ArrowRight, Bookmark, BookOpen } from 'lucide-react';
 import { ART, bookArt } from '../../assets/art/manifest';
 import { callCommand } from '../../lib/tauriApi';
@@ -15,6 +15,13 @@ const introductions: Record<string, string> = {
   daxue: '从明明德说起，由格物、致知一步步走向修身、齐家，看看日常的一念一行，如何与天下相连。',
   zhongyong: '喜怒哀乐未发之时，心是什么样子？从独处时的慎重读起，体会待人接物间恰到好处的分寸。',
   lunyu: '孔子与弟子谈学问、交朋友，也谈如何侍奉父母。循着这些简短的问答，听见杏坛上各有性情的声音。',
+};
+
+// Keep the full date range on the desk and a short seal on the binding.
+const dynastySeals: Record<string, string> = {
+  西周至春秋战国: '周代',
+  西周至春秋: '两周',
+  战国至西汉: '战国至汉',
 };
 
 function Binding() {
@@ -81,6 +88,7 @@ function Desk({ book, books, chapters, visited }: {
 export function BookshelfView() {
   const { go, revision } = useNav();
   const current = useSettingsStore((s) => s.settings.last_passage_id ? s.settings.last_book_id : undefined);
+  const preferredColumn = useRef<number | null>(null);
   const [picked, select] = useState(current);
   const { data, pending } = useLoad(async () => {
     const [books, chapters] = await Promise.all([callCommand('list_books'), callCommand('list_chapters')]);
@@ -106,9 +114,11 @@ export function BookshelfView() {
     event.preventDefault();
     const order = tiers.flat();
     const tier = tiers[(row + vertical + tiers.length) % tiers.length];
+    // Remember the column across shorter tiers so ↑ then ↓ returns to the same book.
+    preferredColumn.current = horizontal ? null : preferredColumn.current ?? column;
     const next = horizontal
       ? order[(order.indexOf(book) + horizontal + order.length) % order.length]
-      : tier[Math.min(column, tier.length - 1)];
+      : tier[Math.min(preferredColumn.current ?? column, tier.length - 1)];
     select(next.id);
     currentTarget.closest('.shelf-rack')?.querySelectorAll('button')[order.indexOf(next)].focus();
   }
@@ -138,19 +148,21 @@ export function BookshelfView() {
                   aria-pressed={selected.id === book.id}
                   aria-current={current === book.id || undefined}
                   title={'双击翻开《' + book.title + '》'}
-                  onClick={() => select(book.id)}
+                  onClick={() => {
+                    preferredColumn.current = null;
+                    select(book.id);
+                  }}
                   onDoubleClick={() => book.chapter_count && go(bookRoute(book.id, chapters))}
                 >
                   <span className="silk-cover">
                     <img src={bookArt(book.cover_key || book.id)} alt="" />
                     <Binding />
                     <strong>{book.title}</strong>
-                    <i aria-hidden="true">{book.dynasty}</i>
+                    <i aria-hidden="true">{dynastySeals[book.dynasty] ?? book.dynasty}</i>
                     {current === book.id && <span className="silk-ribbon">在读</span>}
                   </span>
                 </button>
               ))}
-              {category === '四书' && <div className="future-book"><span>孟子 · 五经</span><span>待入架</span></div>}
               <div className="wood-board" />
             </section>
           );

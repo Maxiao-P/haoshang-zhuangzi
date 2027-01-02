@@ -95,9 +95,15 @@ it.each([
   ['zhongyong', '中庸', 4],
   ['daodejing', '道德经', 7],
   ['lunyu', '论语', 7],
+  ['mengzi', '孟子', 7],
+  ['shijing', '诗经', 7],
+  ['shangshu', '尚书', 5],
+  ['liji', '礼记', 7],
+  ['zhouyi', '周易', 7],
+  ['chunqiu', '春秋', 6],
 ] as const)('案头常读按%s的篇序排列并最多展示七篇', async (book_id, book_title, count) => {
   const home = previewCommand('get_home_summary') as Commands['get_home_summary']['result'];
-  const chapters = Array.from({ length: count === 4 ? 4 : 9 }, (_, i) => ({
+  const chapters = Array.from({ length: count < 7 ? count : 9 }, (_, i) => ({
     ...home.last_chapter, book_id, book_title, id: book_id + i, title: '篇目' + i,
     division: i < 7 ? '内篇' : '外篇', order_index: i + 1, interpretation_count: i,
   }));
@@ -116,6 +122,19 @@ it.each([
   });
 });
 
+it('浏览器预览和桌面书库篇数、节数一致，各书首节均可读', () => {
+  const books = previewCommand('list_books') as Commands['list_books']['result'];
+  const chapters = previewCommand('list_chapters') as Commands['list_chapters']['result'];
+  expect(books).toHaveLength(11);
+  expect(chapters).toHaveLength(120);
+  expect(books.reduce((sum, b) => sum + b.passage_count, 0)).toBe(1135);
+  for (const book of books) {
+    const chapterId = chapters.find((c) => c.book_id === book.id)!.id;
+    const detail = previewCommand('get_chapter_detail', { chapterId }) as Commands['get_chapter_detail']['result'];
+    expect(detail.passages[0].original.trim()).toBeTruthy();
+  }
+});
+
 it('按书名和封面键选画，保留庄子篇画与兜底', () => {
   expect(bookArt('zhuangzi')).toBe(ART.haoshangHero);
   expect(bookArt(null)).toBe(ART.shanye);
@@ -125,6 +144,12 @@ it('按书名和封面键选画，保留庄子篇画与兜底', () => {
     daxue: ART.bookDaxue,
     zhongyong: ART.bookZhongyong,
     lunyu: ART.bookLunyu,
+    mengzi: ART.bookMengzi,
+    shijing: ART.bookShijing,
+    shangshu: ART.bookShangshu,
+    liji: ART.bookLiji,
+    zhouyi: ART.bookZhouyi,
+    chunqiu: ART.bookChunqiu,
   })) {
     expect(bookArt('book_' + id)).toBe(art);
     expect(chapterArt(id + '_01')).toBe(art);
@@ -138,10 +163,10 @@ it('书架切换时保留卷轴、重置篇类，立即返回也能续读各书�
   fireEvent.click(within(shelf).getByText('道德经'));
   const toc = await screen.findByLabelText('道德经目录');
   const roll = document.querySelector('.reading-roll');
-  expect(within(toc).getByText('道经 · 1篇')).toBeVisible();
-  expect(within(toc).getByText('德经 · 1篇')).toBeVisible();
+  expect(within(toc).getByText('道经 · 4篇')).toBeVisible();
+  expect(within(toc).getByText('德经 · 5篇')).toBeVisible();
   fireEvent.click(within(screen.getByLabelText('篇类')).getByText('道经'));
-  expect(toc.querySelectorAll('button')).toHaveLength(1);
+  expect(toc.querySelectorAll('button')).toHaveLength(4);
   fireEvent.click(screen.getByText('下一节'));
   fireEvent.click(screen.getByText('《道德经》'));
   const dialog = screen.getByRole('dialog', { name: '书房书架' });
@@ -149,23 +174,23 @@ it('书架切换时保留卷轴、重置篇类，立即返回也能续读各书�
   expect(within(dialog).getByText('四书')).toBeVisible();
   fireEvent.click(within(dialog).getByText('大学'));
   await screen.findByLabelText('大学目录');
-  expect(screen.queryByLabelText('篇类')).toBeNull();
+  expect(within(screen.getByLabelText('篇类')).getByText('经文')).toBeVisible();
   expect(document.querySelector('.reading-roll')).toBe(roll);
   expect(document.querySelector('.passage[data-active=true]')).toHaveAttribute(
     'id',
-    'daxue_01_p001',
+    'daxue_p_01_01',
   );
   fireEvent.click(screen.getByText('《大学》'));
   fireEvent.click(within(screen.getByRole('dialog')).getByText('道德经'));
-  await screen.findByText('第 2 节 · 无名与有名');
+  await screen.findByText('第 2 节 · 第二章 · 美恶相生');
   expect(screen.getByText('全部')).toHaveAttribute('aria-pressed', 'true');
   fireEvent.click(screen.getByText('今日书房'));
   await screen.findByText('继续研读');
-  expect(screen.getByText(/上次研读 · 道德经 · 第一章 · 第2节 无名与有名/)).toBeVisible();
+  expect(screen.getByText(/上次研读 · 道德经 · 道经 · 一至十章 · 第2节 第二章 · 美恶相生/)).toBeVisible();
   expect(within(screen.getByLabelText('书房藏书')).getByText('道德经').closest('button')).toHaveAttribute('aria-current', 'true');
   expect(document.querySelector('.home header img')).toHaveAttribute('src', ART.bookDaodejing);
   fireEvent.click(within(screen.getByLabelText('书房藏书')).getByText('道德经'));
-  await screen.findByText('第 2 节 · 无名与有名');
+  await screen.findByText('第 2 节 · 第二章 · 美恶相生');
 });
 
 it('古注单列并显示作者出处，无名家译文时不留空页签', async () => {
@@ -173,12 +198,12 @@ it('古注单列并显示作者出处，无名家译文时不留空页签', asyn
   fireEvent.click(within(await screen.findByLabelText('书房藏书')).getByText('大学'));
   fireEvent.click(await screen.findByText('去读懂这一段 →'));
   fireEvent.click(await screen.findByText('古注参考'));
-  await screen.findByText('大学 · 第1节 · 大学之道');
+  await screen.findByText('大学 · 经一章 · 大学之道 · 第1节 · 经一章（上）· 三纲领');
   expect(screen.queryByText('名家对照')).toBeNull();
   expect(screen.getByText('古注来源 · 朱熹 · 《大学章句》')).toBeVisible();
-  expect(screen.getByText('大学者，大人之学也。')).toBeVisible();
+  expect(screen.getByText(/大学者，大人之学也。/)).toBeVisible();
   fireEvent.click(screen.getByText('章旨与详解'));
-  expect(screen.queryByText('大学者，大人之学也。')).toBeNull();
+  expect(screen.queryByText(/大学者，大人之学也。/)).toBeNull();
   expect(ancientSource({ author: '', source_title: '《老子注》' })).toBe('《老子注》');
 });
 
@@ -194,8 +219,8 @@ it('手记来源区分典籍、去重同名篇并兼容旧数据', () => {
 
 it('手记和全局搜索按书过滤，命中项可跳转到对应原文', async () => {
   for (const [passage_id, content] of [
-    ['lunyu_01_p001', '温习'],
-    ['daxue_01_p001', '明德'],
+    ['lunyu_p_01_01', '温习'],
+    ['daxue_p_01_01', '明德'],
   ])
     previewCommand('upsert_note', { input: { passage_id, content, note_type: 'insight' } });
   render(<App />);
@@ -204,14 +229,14 @@ it('手记和全局搜索按书过滤，命中项可跳转到对应原文', asyn
   fireEvent.click(await screen.findByRole('combobox', { name: '按典籍筛选手记' }));
   fireEvent.click(screen.getByRole('option', { name: '论语' }));
   await waitFor(() => expect(screen.queryByText('明德')).toBeNull());
-  expect(screen.getByText(/出自 · 《论语·学而》/)).toBeVisible();
+  expect(screen.getByText(/出自 · 《论语·学而第一》/)).toBeVisible();
   expect(invoke).toHaveBeenCalledWith('list_notes', { filter: { book_id: 'lunyu' } });
   fireEvent.click(screen.getByText('搜索'));
   expect(screen.getByText('从一句原文开始')).toBeVisible();
-  fireEvent.change(screen.getByLabelText('关键词'), { target: { value: '学' } });
+  fireEvent.change(screen.getByLabelText('关键词'), { target: { value: '有朋自远方来' } });
   fireEvent.click(within(await screen.findByLabelText('按典籍搜索')).getByText('论语'));
-  const hit = await screen.findByText('《论语·学而》 · 学而时习之');
-  expect(invoke).toHaveBeenCalledWith('global_search', { query: '学', bookId: 'lunyu' });
+  const hit = await screen.findByText('《论语·学而第一》 · 第一章 · 学而时习之');
+  expect(invoke).toHaveBeenCalledWith('global_search', { query: '有朋自远方来', bookId: 'lunyu' });
   expect(screen.getByText('原文 · 1')).toBeVisible();
   fireEvent.click(hit);
   await screen.findByLabelText('论语目录');
@@ -223,22 +248,24 @@ it('藏书架按类陈列，选书只更新案头，翻开后可从换书弹窗�
   const dao = within(await screen.findByRole('region', { name: '道家' }));
   const four = within(screen.getByRole('region', { name: '四书' }));
   expect(dao.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['庄子', '道德经']);
-  expect(four.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['大学', '中庸', '论语']);
+  expect(four.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['大学', '中庸', '论语', '孟子']);
+  const five = within(screen.getByRole('region', { name: '五经' }));
+  expect(five.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['诗经', '尚书', '礼记', '周易', '春秋']);
   const desk = within(screen.getByLabelText('案头书签'));
   fireEvent.click(four.getByRole('button', { name: '论语' }));
-  expect(desk.getByText('学而与为政选读')).toBeVisible();
+  expect(desk.getByText('四书 · 二十篇全本')).toBeVisible();
   fireEvent.click(dao.getByRole('button', { name: '道德经' }));
-  expect(desk.getByText('道经与德经选读')).toBeVisible();
+  expect(desk.getByText('王弼本 · 八十一章')).toBeVisible();
   fireEvent.click(desk.getByRole('button', { name: /翻开此书/ }));
   await screen.findByLabelText('道德经目录');
-  fireEvent.click(within(screen.getByLabelText('道德经目录')).getByText('第一章'));
-  await waitFor(() => expect(document.querySelector('.passage[data-active=true]')).toHaveAttribute('id', 'daodejing_01_p001'));
+  fireEvent.click(within(screen.getByLabelText('道德经目录')).getByText('道经 · 一至十章'));
+  await waitFor(() => expect(document.querySelector('.passage[data-active=true]')).toHaveAttribute('id', 'daodejing_p_01_01'));
   fireEvent.click(screen.getByText('下一节'));
   fireEvent.click(screen.getByText('《道德经》'));
   fireEvent.click(screen.getByText('前往藏书架总览 →'));
-  await screen.findByText(/上次读至.*第一章.*第2节/);
+  await screen.findByText(/上次读至.*道经 · 一至十章.*第2节/);
   fireEvent.click(screen.getByRole('button', { name: /翻开此书 · 继续研读/ }));
-  await screen.findByText('第 2 节 · 无名与有名');
+  await screen.findByText('第 2 节 · 第二章 · 美恶相生');
 });
 
 it('首页进入总览，双击书册直接研读', async () => {
@@ -251,7 +278,7 @@ it('首页进入总览，双击书册直接研读', async () => {
 it.each(['Enter', ' '])('从首页横廊入架，方向键跨层抽书并按 %s 翻开', async (key) => {
   render(<App />);
   const gallery = within(await screen.findByRole('region', { name: '书房藏书' }));
-  for (const title of ['庄子', '道德经', '大学', '中庸', '论语']) {
+  for (const title of ['庄子', '道德经', '大学', '中庸', '论语', '孟子', '诗经', '尚书', '礼记', '周易', '春秋']) {
     expect(gallery.getByText(title).closest('button')).toBeEnabled();
   }
   fireEvent.click(gallery.getByRole('button', { name: '走进藏书架 →' }));
@@ -261,7 +288,8 @@ it.each(['Enter', ' '])('从首页横廊入架，方向键跨层抽书并按 %s 
   first.focus();
   for (const [arrow, name] of [
     ['ArrowRight', '道德经'], ['ArrowDown', '中庸'], ['ArrowRight', '论语'],
-    ['ArrowUp', '道德经'], ['ArrowLeft', '庄子'], ['ArrowDown', '大学'],
+    ['ArrowRight', '孟子'], ['ArrowDown', '周易'], ['ArrowRight', '春秋'], ['ArrowUp', '孟子'],
+    ['ArrowDown', '春秋'], ['ArrowUp', '孟子'], ['ArrowUp', '道德经'], ['ArrowLeft', '庄子'], ['ArrowDown', '大学'],
   ]) {
     fireEvent.keyDown(document.activeElement!, { key: arrow });
     const book = screen.getByRole('button', { name });
@@ -283,7 +311,7 @@ it('备课篮按类别复制手记与出处，排除篮外手记和参考资料'
     ['quote', '有朋自远方来，不亦乐乎？'],
   ]) {
     previewCommand('upsert_note', {
-      input: { note_type, content, in_weekly_basket: true, passage_id: 'lunyu_01_p001' },
+      input: { note_type, content, in_weekly_basket: true, passage_id: 'lunyu_p_01_01' },
     });
   }
   previewCommand('upsert_note', { input: { note_type: 'insight', content: '私人手记' } });
@@ -293,7 +321,7 @@ it('备课篮按类别复制手记与出处，排除篮外手记和参考资料'
   expect(screen.queryByText('复制分享提纲')).toBeNull();
   fireEvent.click(screen.getByText('本周备课篮'));
   fireEvent.click(screen.getByText('复制分享提纲'));
-  const source = '   ——《论语·学而》· 第1节 学而时习之';
+  const source = '   ——《论语·学而第一》· 第1节 第一章 · 学而时习之';
   expect(writeText).toHaveBeenCalledWith([
     '本周共读 · 分享提纲',
     '【金句原文】\n1. 有朋自远方来，不亦乐乎？\n' + source,
@@ -330,8 +358,8 @@ it('没有剪贴板 API 时用临时文本框复制，失败后清理并提示',
 it('Ctrl+K 字面高亮四组结果，方向键跨组，输入法确认不跳转，回车直达', async () => {
   const keyword = '时习[.]';
   invoke.mockImplementation(async (cmd: keyof Commands, args) => cmd === 'global_search' ? {
-    passages: [{ id: 'lunyu_01_p001', chapter_id: 'lunyu_01', original: keyword, chapter_title: '学而' }],
-    interpretations: [{ passage_id: 'lunyu_01_p001', content: '我的白话' + keyword }],
+    passages: [{ id: 'lunyu_p_01_01', chapter_id: 'lunyu_ch_01', original: keyword, chapter_title: '学而' }],
+    interpretations: [{ passage_id: 'lunyu_p_01_01', content: '我的白话' + keyword }],
     notes: [{ id: 'memo', title: '', tags: [], content: '随笔' + keyword }],
     lessons: [{ id: 'lesson', title: keyword, lesson_date: '2026-12-31' }],
   } : previewCommand(cmd, args));
@@ -353,7 +381,7 @@ it('Ctrl+K 字面高亮四组结果，方向键跨组，输入法确认不跳转
   expect(input).toHaveFocus();
   fireEvent.keyDown(input, { key: 'Enter' });
   expect(screen.queryByRole('dialog')).toBeNull();
-  await waitFor(() => expect(invoke).toHaveBeenCalledWith('get_passage_studio', { passageId: 'lunyu_01_p001' }));
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('get_passage_studio', { passageId: 'lunyu_p_01_01' }));
 });
 
 it('中文组词期间不查库，搜索失败可保留原词重试', async () => {
