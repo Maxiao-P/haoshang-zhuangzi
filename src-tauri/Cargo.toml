@@ -1,6 +1,6 @@
 [package]
 name = "haoshang-zhuangzi"
-version = "0.5.0"
+version = "0.6.0"
 description = "濠上 — 古籍经典研读与公益分享手记"
 authors = ["Haoshang Studio"]
 edition = "2021"
