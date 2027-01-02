@@ -2,7 +2,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const booksDir = path.join(__dirname, '..', 'src-tauri', 'data', 'books');
-const files = ['daodejing.json', 'daxue.json', 'zhongyong.json', 'lunyu.json'];
+const files = [
+  'daodejing.json', 'daxue.json', 'zhongyong.json', 'lunyu.json',
+  'mengzi.json', 'shijing.json', 'shangshu.json',
+];
 
 const seenBookIds = new Set(['zhuangzi']);
 const seenChapterIds = new Set();
