@@ -5,6 +5,7 @@ const booksDir = path.join(__dirname, '..', 'src-tauri', 'data', 'books');
 const files = [
   'daodejing.json', 'daxue.json', 'zhongyong.json', 'lunyu.json',
   'mengzi.json', 'shijing.json', 'shangshu.json',
+  'liji.json', 'zhouyi.json', 'chunqiu.json',
 ];
 
 const seenBookIds = new Set(['zhuangzi']);
